@@ -12,7 +12,7 @@ namespace ACTSpike.ACT.Arena;
 
 /// <summary>
 /// Full-chain headless smoke verifier for Ticket #7:
-/// verifies Title -> ACT_SMOKE=1 -> CoreLoop entry, all 13 .tscn scenes loading/instantiating/tearing down
+/// verifies Title -> ACT_SMOKE=1 -> CoreLoop entry, all .tscn scenes loading/instantiating/tearing down
 /// without leaks, scene progression links, non-empty procedural PCM16 buffers, and exit/reset TimeScale hygiene.
 /// </summary>
 public static class FullChainSmoke
@@ -37,6 +37,7 @@ public static class FullChainSmoke
         new("res://Scenes/FormalRoute.tscn", typeof(FormalStage), ExpectGameplayNodes: true, "res://Scenes/FormalEncounter.tscn"),
         new("res://Scenes/FormalEncounter.tscn", typeof(FormalStage), ExpectGameplayNodes: true, "res://Scenes/CoreLoop.tscn"),
         new("res://Scenes/CoreLoop.tscn", typeof(TestArena), ExpectGameplayNodes: true),
+        new("res://Scenes/TowerThroneRoom.tscn", typeof(TowerThroneRoom), ExpectGameplayNodes: true),
         new("res://Scenes/Victory.tscn", typeof(VictoryScreen), ExpectGameplayNodes: false)
     };
 

@@ -101,6 +101,25 @@ public sealed record RuinStageTheme(
         PillarScale: 1.04f,
         PillarParallax: 0.42f);
 
+    public static RuinStageTheme TowerThroneRoom { get; } = new(
+        Name: "TowerThroneRoom",
+        SkyTop: new Color("172a34"),
+        SkyHorizon: new Color("dc8539"),
+        SunOuterGlow: RuinGeometryPalette.SunOuterGlow with { A = 0.20f },
+        SunCoreGlow: RuinGeometryPalette.SunCoreGlow with { A = 0.32f },
+        SunAltitudeY: 188f,
+        SunScale: 1.18f,
+        HillsColor: new Color("3f454d"),
+        HillsParallax: 0.20f,
+        TowerBaseX: 833f,
+        TowerScale: 1.42f,
+        TowerParallax: 0.12f,
+        PillarCount: 10,
+        PillarStartX: 112f,
+        PillarSpacing: 162f,
+        PillarScale: 1.18f,
+        PillarParallax: 0.42f);
+
     public static RuinStageTheme Title { get; } = new(
         Name: "Title",
         SkyTop: RuinGeometryPalette.SkyTop,

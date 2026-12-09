@@ -68,6 +68,9 @@ public static class ProceduralSfxBank
             CombatSfxId.ProjectileFire => (SynthesizeProjectileFire(id), 0.72f, 0.003f, 0.040f),
             CombatSfxId.ProjectileReflect => (SynthesizeProjectileReflect(id), 0.84f, 0.002f, 0.080f),
             CombatSfxId.BossOverloadPulse => (SynthesizeBossOverloadPulse(id), 0.86f, 0.012f, 0.120f),
+            CombatSfxId.TowerBladeClash => (SynthesizeTowerBladeClash(id), 0.79f, 0.002f, 0.08f),
+            CombatSfxId.TowerPostureShatter => (SynthesizeTowerPostureShatter(id), 0.87f, 0.003f, 0.12f),
+            CombatSfxId.TowerShockwave => (SynthesizeTowerShockwave(id), 0.83f, 0.009f, 0.18f),
             _ => throw new ArgumentOutOfRangeException(nameof(id), id, "Unsupported combat SFX cue")
         };
 
@@ -502,6 +505,58 @@ public static class ProceduralSfxBank
             buf[i] = sample;
         }
         return buf;
+    }
+
+    private static float[] SynthesizeTowerBladeClash(CombatSfxId seedId)
+    {
+        var buffer = new float[SampleCount(0.31f)];
+        uint noise = SeedFor(seedId);
+        var filter = new StateVariableFilter();
+        for (int i = 0; i < buffer.Length; i++)
+        {
+            float t = i / (float)SampleRate;
+            float iron = MathF.Sin(TwoPi * 1040f * t) * 0.55f + MathF.Sin(TwoPi * 1667f * t) * 0.28f;
+            float ring = MathF.Sin(TwoPi * 2430f * t) * MathF.Exp(-38f * t) * 0.35f;
+            float scrape = filter.StepBandpass(NextWhiteNoise(ref noise), 3250f, 0.58f) * MathF.Exp(-90f * t);
+            buffer[i] = iron * MathF.Exp(-15f * t) + ring + scrape * 0.65f;
+        }
+        return buffer;
+    }
+
+    private static float[] SynthesizeTowerPostureShatter(CombatSfxId seedId)
+    {
+        var buffer = new float[SampleCount(0.53f)];
+        uint noise = SeedFor(seedId);
+        var filter = new StateVariableFilter();
+        float phase = 0f;
+        for (int i = 0; i < buffer.Length; i++)
+        {
+            float t = i / (float)SampleRate;
+            phase += TwoPi * (54f + 84f * MathF.Exp(-28f * t)) / SampleRate;
+            float weight = MathF.Sin(phase) * MathF.Exp(-11f * t);
+            float fragments = 1f + 0.5f * MathF.Cos(TwoPi * 32f * t);
+            float crack = filter.StepBandpass(NextWhiteNoise(ref noise), 500f + 1800f * MathF.Exp(-14f * t), 0.65f);
+            buffer[i] = weight + 1.15f * crack * fragments * MathF.Exp(-13f * t);
+        }
+        return buffer;
+    }
+
+    private static float[] SynthesizeTowerShockwave(CombatSfxId seedId)
+    {
+        var buffer = new float[SampleCount(0.93f)];
+        uint noise = SeedFor(seedId);
+        var filter = new StateVariableFilter();
+        float phase = 0f;
+        for (int i = 0; i < buffer.Length; i++)
+        {
+            float t = i / (float)SampleRate;
+            phase += TwoPi * (44f + 46f * MathF.Exp(-5f * t)) / SampleRate;
+            float rumble = MathF.Sin(phase) * 0.78f + MathF.Sin(phase * 2f) * 0.28f;
+            float grit = filter.StepLowpass(NextWhiteNoise(ref noise), 400f, 0.75f);
+            float surge = 0.74f + 0.26f * MathF.Cos(TwoPi * 12f * t);
+            buffer[i] = (rumble * surge + grit * 0.8f) * MathF.Exp(-2.6f * t);
+        }
+        return buffer;
     }
 
     private static short[] FinalizePcm16(float[] samples, float targetPeak, float attackSec, float releaseSec)

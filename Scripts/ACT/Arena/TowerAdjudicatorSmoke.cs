@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using ACTSpike.ACT.Audio;
 using ACTSpike.ACT.Combat;
 using ACTSpike.ACT.Config;
 using ACTSpike.ACT.Enemy;
@@ -37,6 +38,7 @@ public static class TowerAdjudicatorSmoke
         bool failed = false;
         try
         {
+            var audio = CombatAudioController.AttachRoster(stage, player, roster, timeSlow);
             boss.Bind(player, windows);
             roster.BindTimeSlow(timeSlow);
             roster.Register(boss);
@@ -85,6 +87,8 @@ public static class TowerAdjudicatorSmoke
             Expect(boss.TakeHit(slash) == EnemyHitOutcome.Deflected && boss.Hp == 47f && boss.Posture == 78f &&
                 bladeCounters == 1 && boss.State == EnemyState.Telegraph && boss.CurrentAttack.TelegraphSeconds == 0.45f,
                 "third frontal hit is deflected and immediately starts the counter");
+            Expect(audio.IsSilentMode && audio.LastCue == CombatSfxId.TowerBladeClash,
+                "blade counter emits the dedicated clash in silent smoke");
             Parry(4550);
             Expect(boss.Posture == 48f, "blade counter can be perfect-blocked for 30 posture");
 
@@ -167,10 +171,16 @@ public static class TowerAdjudicatorSmoke
             boss.Step(19610);
             Expect(boss.TakeHit(slash) == EnemyHitOutcome.Damaged && bladeCounters == 1,
                 "three frontal hits outside the 1.60s window do not trigger a counter");
+            for (int i = 0; i < 4; i++)
+                boss.TakeHit(returnedBlade);
+            Expect(boss.IsPostureBroken && audio.LastCue == CombatSfxId.TowerPostureShatter,
+                "posture collapse emits the dedicated shatter");
 
             windows.EnemyInitialDelaySeconds = 0f;
             boss.ArenaMaxX = 900f;
             boss.ArenaGroundY = 40f;
+            boss.ArenaGroundMinX = 60f;
+            boss.ArenaGroundMaxX = 920f;
             boss.ResetTo(new Vector2(100f, -10f));
             player.ResetTo(playerStart);
             boss.Step(20000);
@@ -200,9 +210,14 @@ public static class TowerAdjudicatorSmoke
             boss.Step(21520);
             var wave = ActiveHazards<TowerShockwave>().SingleOrDefault();
             Expect(wave is not null, "ground shockwave spawns at the end of its windup");
+            Expect(audio.LastCue == CombatSfxId.TowerShockwave, "shockwave activation emits its low-frequency cue");
             if (wave is not null)
             {
                 float startX = wave.GlobalPosition.X;
+                Rect2 launchedFootprint = wave.Footprint;
+                launchedFootprint.Position += wave.GlobalPosition;
+                Expect(startX == 79f && launchedFootprint.Position == boss.GroundShockwaveWarning.Position,
+                    "shockwave starts flush with the indicated ground edge while the boss remains inset");
                 wave._PhysicsProcess(0.10);
                 float normalDistance = wave.GlobalPosition.X - startX;
                 SetAction("time_slow", true);
@@ -227,6 +242,9 @@ public static class TowerAdjudicatorSmoke
                 wave._PhysicsProcess(0.20);
                 SetAction("block", false);
                 Expect(player.Hp == player.MaxHp - 24f, "ground shockwave deals 24 damage through guard");
+                wave._PhysicsProcess(1.0);
+                Expect(wave.GlobalPosition.X + wave.Footprint.End.X == boss.GroundShockwaveWarning.End.X,
+                    "advancing shockwave reaches the opposite edge of the warning");
             }
 
             SetPlayerPosition(new Vector2(600f, playerStart.Y - 96f));

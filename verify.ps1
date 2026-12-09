@@ -82,16 +82,17 @@ if (Test-Path $smokeLog) {
     Remove-Item $smokeLog -Force
 }
 
-Write-Host '[Verify] Running headless ACT_SMOKE=1 (--quit-after 3600)...'
+# Pace the render-frame cap so real-time combat can use the 60Hz physics budget.
+Write-Host '[Verify] Running headless ACT_SMOKE=1 (--max-fps 60 --quit-after 3600)...'
 $prevSmoke = $env:ACT_SMOKE
 $capturedOutput = $null
 try {
     $env:ACT_SMOKE = '1'
     if ($VerboseSmoke) {
-        & $godotConsole --headless --path $projectRoot --log-file $smokeLog --quit-after 3600
+        & $godotConsole --headless --path $projectRoot --log-file $smokeLog --max-fps 60 --quit-after 3600
     }
     else {
-        $capturedOutput = & $godotConsole --headless --path $projectRoot --log-file $smokeLog --quit-after 3600 2>&1
+        $capturedOutput = & $godotConsole --headless --path $projectRoot --log-file $smokeLog --max-fps 60 --quit-after 3600 2>&1
     }
     $godotExit = $LASTEXITCODE
 }

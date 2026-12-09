@@ -1,7 +1,7 @@
 namespace ACTSpike.ACT.Audio;
 
 /// <summary>
-/// Identifiers for all procedural 16-bit PCM combat and telegraph sound cues (17 total).
+/// Identifiers for procedural 16-bit PCM combat and telegraph sound cues.
 /// </summary>
 public enum CombatSfxId
 {
@@ -21,5 +21,8 @@ public enum CombatSfxId
     ShieldDeflect,
     ProjectileFire,
     ProjectileReflect,
-    BossOverloadPulse
+    BossOverloadPulse,
+    TowerBladeClash,
+    TowerPostureShatter,
+    TowerShockwave
 }

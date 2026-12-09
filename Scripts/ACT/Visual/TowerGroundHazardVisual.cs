@@ -14,9 +14,20 @@ internal partial class TowerShockwaveVisual : Node2D
 
         Rect2 bounds = wave.Footprint;
         Color crimson = RuinGeometryPalette.TelegraphBreakGrab;
-        DrawRect(bounds, crimson with { A = 0.35f });
-        DrawLine(bounds.Position, new Vector2(bounds.End.X, bounds.Position.Y), crimson, 3f, true);
-        GeometricDraw.Diamond(this, bounds.GetCenter(), bounds.Size.X * 0.5f, bounds.Size.Y * 0.5f, crimson);
+        float halfWidth = bounds.Size.X * 0.5f;
+        float height = bounds.Size.Y;
+        Vector2[] crest =
+        {
+            new(-halfWidth, 0f), new(-halfWidth * 0.68f, -height * 0.34f),
+            new(-halfWidth * 0.60f, -height), new(halfWidth * 0.28f, -height * 0.73f),
+            new(halfWidth, -height * 0.34f), new(halfWidth, 0f)
+        };
+        GeometricDraw.FillAndStrokePolygon(this,
+            GeometricDraw.TransformPoints(crest, Vector2.Zero, wave.TravelDirection, 1f),
+            crimson with { A = 0.48f }, crimson, 2f);
+        GeometricDraw.FillPolygon(this, GeometricDraw.TransformPoints(
+            new Vector2[] { new(-halfWidth * 0.60f, -height), new(halfWidth, -height * 0.34f), new(0f, 0f) },
+            Vector2.Zero, wave.TravelDirection, 1f), RuinGeometryPalette.BossOverloadFissureCore);
     }
 }
 
@@ -33,8 +44,9 @@ internal partial class TowerJudgmentRingVisual : Node2D
 
         Color violet = RuinGeometryPalette.TelegraphDelayedArea;
         DrawCircle(Vector2.Zero, ring.Radius, violet with { A = 0.09f });
-        DrawArc(Vector2.Zero, ring.Radius, Mathf.Pi, Mathf.Tau, 48, violet with { A = 0.55f }, 2f, true);
+        DrawArc(Vector2.Zero, ring.Radius, 0f, Mathf.Tau, 48, violet with { A = 0.55f }, 2f, true);
         float radius = Mathf.Lerp(4f, ring.Radius, ring.FuseRemaining);
-        DrawArc(Vector2.Zero, radius, Mathf.Pi, Mathf.Tau, 48, violet, 3f, true);
+        DrawArc(Vector2.Zero, radius, 0f, Mathf.Tau, 48, violet, 3f, true);
+        GeometricDraw.Diamond(this, Vector2.Zero, 5f, 9f, RuinGeometryPalette.DelayedAreaCountdown);
     }
 }

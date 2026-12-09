@@ -1,4 +1,5 @@
 using ACTSpike.ACT.Combat;
+using ACTSpike.ACT.Enemy;
 using Godot;
 
 namespace ACTSpike.ACT.Visual;
@@ -54,6 +55,16 @@ public partial class EnemyProjectileVisual : Node2D
     {
         if (_projectile is null || _projectile.IsConsumed)
             return;
+
+        if (_projectile.SourceEnemy is TowerAdjudicatorBoss)
+        {
+            bool reflected = _projectile.Faction == ProjectileFaction.PlayerReflected;
+            Color edge = reflected ? RuinGeometryPalette.PlayerBlade : RuinGeometryPalette.TelegraphBreakGrab;
+            Color bronze = reflected ? RuinGeometryPalette.SlashOuterGold : RuinGeometryPalette.TowerArmorBronze;
+            DrawLine(new Vector2(-31f, 0f), new Vector2(-8f, 0f), edge with { A = 0.62f }, 4f, true);
+            TowerAdjudicatorVisual.DrawBladeRing(this, Vector2.Zero, 0f, new Vector2(17f, 8f), bronze, edge);
+            return;
+        }
 
         if (_projectile.Faction == ProjectileFaction.PlayerReflected)
         {

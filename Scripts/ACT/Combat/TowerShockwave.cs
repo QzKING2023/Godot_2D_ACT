@@ -15,6 +15,7 @@ public partial class TowerShockwave : TowerGroundHazard
     private bool _contactResolved;
 
     public Rect2 Footprint => new(-Width * 0.5f, -Height, Width, Height);
+    public float TravelDirection => Mathf.Sign(_endX - GlobalPosition.X);
 
     internal void Launch(float endX, float damage)
     {

@@ -67,6 +67,8 @@ public partial class TowerAdjudicatorBoss : EnemyController
     [Export] public float ArenaMinX { get; set; } = float.NegativeInfinity;
     [Export] public float ArenaMaxX { get; set; } = float.PositiveInfinity;
     [Export] public float ArenaGroundY { get; set; }
+    [Export] public float ArenaGroundMinX { get; set; } = float.NegativeInfinity;
+    [Export] public float ArenaGroundMaxX { get; set; } = float.PositiveInfinity;
 
     public override bool HasPosture => true;
     public int Phase { get; private set; } = 1;
@@ -75,9 +77,10 @@ public partial class TowerAdjudicatorBoss : EnemyController
     private bool CanBladeCounter => !IsInvulnerable && (State is EnemyState.Idle or EnemyState.Chase || IsInLateRecovery);
     public bool IsUsingBladeVolley => (State is EnemyState.Telegraph or EnemyState.Strike) && IsAttack(BladeVolley);
     public bool IsTelegraphingGroundShockwave => State == EnemyState.Telegraph && CurrentAttack == GroundShockwave;
+    public bool IsLaunchingGroundShockwave => State == EnemyState.Strike && CurrentAttack == GroundShockwave;
     public Rect2 GroundShockwaveWarning => new(
-        new Vector2(LeftEdge, ArenaGroundY - TowerShockwave.Height),
-        new Vector2(RightEdge - LeftEdge, TowerShockwave.Height));
+        new Vector2(ShockwaveMinX, ArenaGroundY - TowerShockwave.Height),
+        new Vector2(ShockwaveMaxX - ShockwaveMinX, TowerShockwave.Height));
     public Vector2 BladeMuzzle => GlobalPosition + new Vector2(Facing * 32f, -10f);
     public Vector2 BladeAimDirection => BladeMuzzle.DirectionTo(_volleyTarget);
     public Vector2 BladeAimPoint => _volleyTarget;
@@ -99,6 +102,8 @@ public partial class TowerAdjudicatorBoss : EnemyController
     private bool IsLungingAttack => IsAttack(FirstSlash) || IsAttack(CrimsonThrust) || IsAttack(CrimsonCounter);
     private float LeftEdge => float.IsFinite(ArenaMinX) ? ArenaMinX : _arenaAnchorX - VolleyRange / 2f;
     private float RightEdge => float.IsFinite(ArenaMaxX) ? ArenaMaxX : _arenaAnchorX + VolleyRange / 2f;
+    private float ShockwaveMinX => float.IsFinite(ArenaGroundMinX) ? ArenaGroundMinX : LeftEdge - TowerShockwave.Width * 0.5f;
+    private float ShockwaveMaxX => float.IsFinite(ArenaGroundMaxX) ? ArenaGroundMaxX : RightEdge + TowerShockwave.Width * 0.5f;
     private BossAttackDefinition PhaseAttack(BossAttackDefinition attack)
     {
         if (Phase == 1)
@@ -171,6 +176,12 @@ public partial class TowerAdjudicatorBoss : EnemyController
         }
 
         base.ThinkIdleOrChase();
+        float dt = (float)GetPhysicsProcessDeltaTime();
+        if (State == EnemyState.Chase && dt > 0f)
+        {
+            float nextX = Mathf.Clamp(GlobalPosition.X + Velocity.X * dt, LeftEdge, RightEdge);
+            Velocity = Velocity with { X = (nextX - GlobalPosition.X) / dt };
+        }
     }
 
     protected override BossAttackDefinition SelectNextAttack() => PhaseAttack(FirstSlash);
@@ -215,8 +226,11 @@ public partial class TowerAdjudicatorBoss : EnemyController
         base.BeginStrike();
         if (CurrentAttack == GroundShockwave)
         {
-            float endX = _shockwaveDirection > 0 ? RightEdge : LeftEdge;
-            AddHazard(new TowerShockwave(), new Vector2(GlobalPosition.X, ArenaGroundY))
+            float firstCenter = ShockwaveMinX + TowerShockwave.Width * 0.5f;
+            float lastCenter = ShockwaveMaxX - TowerShockwave.Width * 0.5f;
+            float startX = _shockwaveDirection > 0 ? firstCenter : lastCenter;
+            float endX = _shockwaveDirection > 0 ? lastCenter : firstCenter;
+            AddHazard(new TowerShockwave(), new Vector2(startX, ArenaGroundY))
                 .Launch(endX, GroundShockwave.Damage);
             _sniperShotAt = NowMsec + 350;
         }

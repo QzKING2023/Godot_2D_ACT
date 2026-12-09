@@ -9,11 +9,11 @@ using ACTSpike.ACT.Player;
 namespace ACTSpike.ACT.Audio;
 
 /// <summary>
-/// Headless smoke verifier for procedural 16-bit PCM synthesis (17 cues) and read-only audio controller wiring.
+/// Headless smoke verifier for procedural 16-bit PCM synthesis and read-only audio controller wiring.
 /// </summary>
 public static partial class ProceduralAudioSmoke
 {
-    private const int ExpectedCueCount = 17;
+    private const int ExpectedCueCount = 20;
     private const int MinSampleCount = 1100;
     private const int MaxSampleCount = ProceduralSfxBank.SampleRate * 2;
     private const short MinPeakAmplitude = 2000;
@@ -102,7 +102,7 @@ public static partial class ProceduralAudioSmoke
             }
         }
 
-        // Verify pairwise waveform distinctness across all 17 cues.
+        // Verify pairwise waveform distinctness across the cue bank.
         for (int i = 0; i < cues.Length; i++)
         {
             for (int j = i + 1; j < cues.Length; j++)

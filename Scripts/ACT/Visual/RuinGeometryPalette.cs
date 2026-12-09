@@ -53,6 +53,8 @@ public static class RuinGeometryPalette
     public static readonly Color BossDefeatedShadow = new("353b45");
     public static readonly Color BossDefeatedLit = new("4d5563");
     public static readonly Color BossDefeatedEye = new("5a6270");
+    public static readonly Color TowerArmorShadow = new("202b34");
+    public static readonly Color TowerArmorBronze = new("a37953");
 
     // 演练靶标对称几何立柱切面
     public static readonly Color TrainingPillarShadow = new("323a4a");

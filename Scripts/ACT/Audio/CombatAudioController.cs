@@ -263,6 +263,7 @@ public partial class CombatAudioController : Node
         if (_roster is not null && GodotObject.IsInstanceValid(_roster))
         {
             _roster.EnemyTelegraphStarted += OnRosterTelegraphStarted;
+            _roster.EnemyStrikeActivated += OnRosterStrikeActivated;
             _roster.EnemyShieldDeflected += OnRosterShieldDeflected;
             _roster.EnemyBladeCounterDeflected += OnRosterBladeCounterDeflected;
             _roster.EnemyProjectileFired += OnRosterProjectileFired;
@@ -289,6 +290,7 @@ public partial class CombatAudioController : Node
         if (_roster is not null && GodotObject.IsInstanceValid(_roster))
         {
             _roster.EnemyTelegraphStarted -= OnRosterTelegraphStarted;
+            _roster.EnemyStrikeActivated -= OnRosterStrikeActivated;
             _roster.EnemyShieldDeflected -= OnRosterShieldDeflected;
             _roster.EnemyBladeCounterDeflected -= OnRosterBladeCounterDeflected;
             _roster.EnemyProjectileFired -= OnRosterProjectileFired;
@@ -320,11 +322,17 @@ public partial class CombatAudioController : Node
     private void OnRosterTelegraphStarted(RosterEnemyTelegraphCue rosterCue)
         => Play(MapTelegraphCue(rosterCue.Cue.Attack.Kind));
 
+    private void OnRosterStrikeActivated(RosterEnemyStrikeCue rosterCue)
+    {
+        if (rosterCue.Enemy is TowerAdjudicatorBoss { IsLaunchingGroundShockwave: true })
+            Play(CombatSfxId.TowerShockwave);
+    }
+
     private void OnRosterShieldDeflected(RosterEnemyShieldDeflectedCue rosterCue)
         => Play(CombatSfxId.ShieldDeflect);
 
     private void OnRosterBladeCounterDeflected(RosterEnemyBladeCounterCue rosterCue)
-        => Play(CombatSfxId.ShieldDeflect);
+        => Play(rosterCue.Enemy is TowerAdjudicatorBoss ? CombatSfxId.TowerBladeClash : CombatSfxId.ShieldDeflect);
 
     private void OnRosterProjectileFired(RosterEnemyProjectileFiredCue rosterCue)
         => Play(CombatSfxId.ProjectileFire);
@@ -335,13 +343,13 @@ public partial class CombatAudioController : Node
     private void OnRosterPostureReduced(RosterEnemyPostureReducedCue rosterCue)
     {
         if (rosterCue.Cue.Source == EnemyPostureSource.PerfectBlock && rosterCue.Cue.RemainingPosture > 0f)
-            Play(CombatSfxId.ShieldDeflect);
+            Play(rosterCue.Enemy is TowerAdjudicatorBoss ? CombatSfxId.TowerBladeClash : CombatSfxId.ShieldDeflect);
     }
 
     private void OnRosterPostureBreakChanged(RosterEnemyPostureBreakCue rosterCue)
     {
         if (rosterCue.Cue.IsBroken)
-            Play(CombatSfxId.BossOverloadPulse);
+            Play(rosterCue.Enemy is TowerAdjudicatorBoss ? CombatSfxId.TowerPostureShatter : CombatSfxId.BossOverloadPulse);
     }
 
     private void OnTimeSlowActiveChanged(bool active)

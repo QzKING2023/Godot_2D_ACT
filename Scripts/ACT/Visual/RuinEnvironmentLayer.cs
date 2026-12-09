@@ -13,7 +13,7 @@ public enum RuinGateState
 
 public readonly record struct RuinSurfaceEntry(Rect2 Rect, bool DrawLitTopEdge);
 
-public readonly record struct RuinGateEntry(string Id, Vector2 BasePosition, RuinGateState State);
+public readonly record struct RuinGateEntry(string Id, Vector2 BasePosition, RuinGateState State, float SealWidth);
 
 /// <summary>
 /// Shared procedural「遗迹几何场景」backdrop + foreground platform/gate renderer.
@@ -105,7 +105,8 @@ public partial class RuinEnvironmentLayer : Node2D
     /// Creates a world StaticBody2D (WorldGeometry layer, mask None) and registers the
     /// exact same Rect2 for procedural faceted platform rendering.
     /// </summary>
-    public StaticBody2D AddFacetedStaticBody(Node2D parent, Rect2 rect, bool drawLitTopEdge = true)
+    public StaticBody2D AddFacetedStaticBody(
+        Node2D parent, Rect2 rect, bool drawLitTopEdge = true, bool oneWayCollision = false)
     {
         var body = new StaticBody2D
         {
@@ -115,7 +116,8 @@ public partial class RuinEnvironmentLayer : Node2D
         };
         body.AddChild(new CollisionShape2D
         {
-            Shape = new RectangleShape2D { Size = rect.Size }
+            Shape = new RectangleShape2D { Size = rect.Size },
+            OneWayCollision = oneWayCollision
         });
         parent.AddChild(body);
         RegisterSurface(rect, drawLitTopEdge);
@@ -128,16 +130,16 @@ public partial class RuinEnvironmentLayer : Node2D
         RequestRedraw();
     }
 
-    public void AddGate(string id, Vector2 basePosition, RuinGateState initialState = RuinGateState.Locked)
+    public void AddGate(string id, Vector2 basePosition, RuinGateState initialState = RuinGateState.Locked, float sealWidth = 0f)
     {
         if (_gateIndexById.TryGetValue(id, out int existingIndex))
         {
-            _gates[existingIndex] = new RuinGateEntry(id, basePosition, initialState);
+            _gates[existingIndex] = new RuinGateEntry(id, basePosition, initialState, sealWidth);
         }
         else
         {
             _gateIndexById[id] = _gates.Count;
-            _gates.Add(new RuinGateEntry(id, basePosition, initialState));
+            _gates.Add(new RuinGateEntry(id, basePosition, initialState, sealWidth));
         }
         RequestRedraw();
     }
@@ -278,6 +280,16 @@ public partial class RuinEnvironmentLayer : Node2D
         float x = gate.BasePosition.X;
         float y = gate.BasePosition.Y;
         Color accent = GateAccentColor(gate.State);
+
+        if (gate.State == RuinGateState.Locked && gate.SealWidth > 0f)
+        {
+            float halfWidth = gate.SealWidth * 0.5f;
+            canvas.DrawRect(new Rect2(x - halfWidth, 0f, gate.SealWidth, y), accent with { A = 0.20f });
+            canvas.DrawLine(new Vector2(x - halfWidth, 0f), new Vector2(x - halfWidth, y), accent, 2f);
+            canvas.DrawLine(new Vector2(x + halfWidth, 0f), new Vector2(x + halfWidth, y), accent, 2f);
+            for (float ribY = 0f; ribY < y - 18f; ribY += 36f)
+                canvas.DrawLine(new Vector2(x - halfWidth, ribY), new Vector2(x + halfWidth, ribY + 18f), accent, 2f);
+        }
 
         GeometricDraw.FillPolygon(canvas, new[]
         {
