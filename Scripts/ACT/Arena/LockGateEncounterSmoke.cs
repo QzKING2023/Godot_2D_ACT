@@ -128,17 +128,19 @@ public static partial class LockGateEncounterSmoke
             {
                 player.ResetTo(new Vector2(rightPlat.Rect.Position.X + 15f, targetLandY));
                 probeArcher.Bind(player, new CombatWindowConfig { BossSpawnSeconds = 0f, EnemyInitialDelaySeconds = 0f });
-                float startX = probeArcher.GlobalPosition.X;
-                for (int step = 0; step < 25; step++)
-                    probeArcher._PhysicsProcess(0.016);
+                probeArcher._PhysicsProcess(0.016); // Spawn -> Idle
+                probeArcher._PhysicsProcess(0.016);
+                bool startedRetreat = probeArcher.IsBackstepping && probeArcher.Velocity.X > 0f;
 
-                bool retreatedSafely =
-                    probeArcher.GlobalPosition.X > startX + 20f &&
-                    probeArcher.GlobalPosition.X <= rightPlat.Rect.End.X &&
-                    probeArcher.GlobalPosition.Y <= ExpectedPlatformTopY - 38f;
+                // Set up the lip contact without using MoveAndSlide's ambient frame delta
+                // to simulate several physics frames from the synchronous startup probe.
+                probeArcher.GlobalPosition = new Vector2(rightPlat.Rect.End.X - 10f, ExpectedPlatformTopY - 42f);
+                probeArcher._PhysicsProcess(0.016);
+                bool retreatedSafely = startedRetreat && !probeArcher.IsBackstepping &&
+                    Mathf.IsZeroApprox(probeArcher.Velocity.X) && probeArcher.GlobalPosition.X < rightPlat.Rect.End.X;
                 if (!retreatedSafely)
                 {
-                    failures.Add($"RangedArcher perch/backstep unsafe on high platform: startX={startX:0.0} endPos={probeArcher.GlobalPosition} platRight={rightPlat.Rect.End.X:0.0}");
+                    failures.Add($"RangedArcher perch/backstep unsafe on high platform: started={startedRetreat} active={probeArcher.IsBackstepping} position={probeArcher.GlobalPosition} platRight={rightPlat.Rect.End.X:0.0}");
                 }
             }
             finally
