@@ -202,25 +202,82 @@ public partial class TowerAdjudicatorVisual : EnemyVisual
 
     protected override void DrawTelegraphOrStrike()
     {
-        if (BoundEnemy is TowerAdjudicatorBoss { IsTelegraphingGroundShockwave: true } waveBoss)
+        if (BoundEnemy is not TowerAdjudicatorBoss boss)
+            return;
+
+        if (boss.IsTelegraphingGroundShockwave)
         {
-            Rect2 band = waveBoss.GroundShockwaveWarning;
+            Rect2 band = boss.GroundShockwaveWarning;
             band.Position = ToLocal(band.Position);
             Color crimson = RuinGeometryPalette.TelegraphBreakGrab;
-            DrawRect(band, crimson with { A = 0.16f + 0.34f * waveBoss.TelegraphProgress });
+            DrawRect(band, crimson with { A = 0.16f + 0.34f * boss.TelegraphProgress });
             DrawRect(band, crimson, false, 2f);
-            Vector2 groundTip = new(waveBoss.Facing * 33f, band.End.Y);
-            Vector2 tip = groundTip + Vector2.Up * (1f - waveBoss.TelegraphProgress) * 38f;
+            Vector2 groundTip = new(boss.Facing * 33f, band.End.Y);
+            Vector2 tip = groundTip + Vector2.Up * (1f - boss.TelegraphProgress) * 38f;
             DrawLine(tip + Vector2.Up * 84f, tip, crimson, 7f, true);
             return;
         }
 
-        if (BoundEnemy is not TowerAdjudicatorBoss { IsUsingBladeVolley: true } boss)
+        if (boss.IsUsingBladeVolley)
         {
-            base.DrawTelegraphOrStrike();
+            DrawBladeVolley(boss);
             return;
         }
 
+        if (boss.State == EnemyState.Telegraph)
+            DrawCompactTelegraph(boss.CurrentAttackKind, boss.Facing, boss.TelegraphProgress);
+        else if (!boss.IsLaunchingGroundShockwave && (boss.State == EnemyState.Strike || StrikeFlash > 0f))
+        {
+            Color color = RuinGeometryPalette.ForTelegraph(boss.CurrentAttackKind);
+            bool isRingArray = boss.CurrentAttackKind == BossAttackKind.DelayedArea;
+            float facingAngle = boss.Facing > 0 ? 0f : Mathf.Pi;
+            DrawArc(Vector2.Zero, 84f, isRingArray ? 0f : facingAngle - 0.95f,
+                isRingArray ? Mathf.Tau : facingAngle + 0.95f, 32, color, 14f, true);
+        }
+    }
+
+    private void DrawCompactTelegraph(BossAttackKind kind, int facing, float progress)
+    {
+        // The fixed Tower camera leaves 120 px at either boss boundary. Keep these local cast
+        // signals within 100 px of the boss, including stroke width, to accommodate camera shake.
+        Color color = RuinGeometryPalette.ForTelegraph(kind);
+        switch (kind)
+        {
+            case BossAttackKind.Normal:
+            {
+                float angle = facing > 0 ? 0f : Mathf.Pi;
+                const float spread = 0.85f;
+                DrawArc(Vector2.Zero, 88f, angle - spread, angle + spread, 24, color, 4f, true);
+                DrawArc(Vector2.Zero, Mathf.Lerp(40f, 88f, progress), angle - spread, angle + spread, 24,
+                    RuinGeometryPalette.TelegraphNormalFill with { A = 0.25f + 0.45f * progress }, 12f, true);
+                break;
+            }
+            case BossAttackKind.BreakGrab:
+            {
+                var warning = new Rect2(facing > 0 ? 16f : -94f, -44f, 78f, 88f);
+                DrawRect(warning, RuinGeometryPalette.TelegraphBreakGrabFill with { A = 0.14f + 0.36f * progress });
+                DrawRect(warning, color, false, 3f);
+                Vector2 center = warning.GetCenter();
+                float size = Mathf.Lerp(32f, 16f, progress);
+                DrawLine(center - new Vector2(size, size), center + new Vector2(size, size), color, 5f, true);
+                DrawLine(center - new Vector2(size, -size), center + new Vector2(size, -size), color, 5f, true);
+                break;
+            }
+            case BossAttackKind.DelayedArea:
+            {
+                const float summonRadius = 88f;
+                DrawCircle(Vector2.Zero, summonRadius,
+                    RuinGeometryPalette.TelegraphDelayedAreaFill with { A = 0.14f + 0.12f * progress });
+                DrawArc(Vector2.Zero, summonRadius, 0f, Mathf.Tau, 40, color, 4f, true);
+                DrawArc(Vector2.Zero, Mathf.Lerp(summonRadius, 8f, progress), 0f, Mathf.Tau, 32,
+                    RuinGeometryPalette.DelayedAreaCountdown, 5f, true);
+                break;
+            }
+        }
+    }
+
+    private void DrawBladeVolley(TowerAdjudicatorBoss boss)
+    {
         Vector2 muzzle = ToLocal(boss.BladeMuzzle);
         if (boss.State == EnemyState.Telegraph)
         {

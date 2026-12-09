@@ -534,7 +534,7 @@ public partial class PlayerController : CharacterBody2D
         }
         else if (outcome == EnemyHitOutcome.Deflected)
         {
-            EmitFeedback("Shield deflected attack");
+            EmitFeedback(enemy.IsFrontalDefenseActive ? "Shield deflected attack" : "Attack deflected");
         }
     }
 

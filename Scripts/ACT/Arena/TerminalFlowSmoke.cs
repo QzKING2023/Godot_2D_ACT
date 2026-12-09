@@ -21,9 +21,14 @@ public static class TerminalFlowSmoke
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             // The startup redirect and guardian smoke have already run. Exercise normal menu routing.
             OS.SetEnvironment("ACT_SMOKE", "0");
-            await CheckRoutes(tree);
-            GD.Print("[Smoke] PASS terminal flow (dual-boss exits, clean checkpoints, pause, R, title and rematch routes)");
-            tree.Quit(0);
+            var title = await CheckRoutes(tree);
+            SendKey(Key.Up);
+            Require(title is { SelectedIndex: 3 } && title.OptionLabels[3] == "退出",
+                "Title's fourth option must be reachable via keyboard navigation");
+            GD.Print("[Smoke] PASS terminal flow (dual-boss exits, live hazard cleanup, clean checkpoints, pause, R, title and rematch routes, quit selected)");
+            SendKey(Key.Enter);
+            await tree.ToSignal(tree.CreateTimer(0.25, ignoreTimeScale: true), SceneTreeTimer.SignalName.Timeout);
+            throw new InvalidOperationException("selecting Title's 退出 option must quit the game");
         }
         catch (Exception ex)
         {
@@ -36,7 +41,7 @@ public static class TerminalFlowSmoke
         }
     }
 
-    private static async Task CheckRoutes(SceneTree tree)
+    private static async Task<TitleScreen> CheckRoutes(SceneTree tree)
     {
         var guardianArena = (TestArena)tree.CurrentScene;
         var session = tree.Root.GetNode<RunSession>("RunSession");
@@ -96,23 +101,14 @@ public static class TerminalFlowSmoke
         Require(boss.Posture == boss.MaxPosture && boss.Hp == boss.MaxHp && boss.Phase == 1,
             "Tower R reset must restore phase one and full boss resources");
 
-        // Let an actual volley and phase-two shockwave spawn before testing exit cleanup.
+        // Preserve the phase-one volley and phase-two death-to-victory sequence.
         await WaitUntil(tree, () => tree.GetNodeCountInGroup(EnemyProjectile.GroupName) > 0, "Tower blade volley");
-        Require(boss.TakeDamage(30f) && boss.Phase == 2, "Tower overload must start before hazard setup");
-        await WaitUntil(tree, () => boss.IsLaunchingGroundShockwave, "Tower ground shockwave");
-        TowerGroundHazard? hazard = null;
-        foreach (Node child in tower.GetChildren())
-            if (child is TowerGroundHazard { IsActive: true } active)
-                hazard = active;
-        Require(hazard is not null, "Tower exit must be tested after an actual spatial hazard spawns");
-        SetAction("time_slow", true);
-        await WaitUntil(tree, () => GetResources(tower).TimeSlow.Active, "Tower exit time slow activation");
+        var (hazard, blade) = await PrepareLiveHazards(tree, tower, boss);
         Require(boss.TakeDamage(boss.MaxHp + 1f) && boss.IsDefeated, "Tower boss must be defeated");
         GetResources(tower).Player.Position = new Vector2(1260f, 535f);
         var victory = await Next<VictoryScreen>(tree, tower);
         SetAction("time_slow", false);
-        Require(!GodotObject.IsInstanceValid(hazard) && tree.GetNodeCountInGroup(EnemyProjectile.GroupName) == 0 &&
-            Engine.TimeScale == 1.0 && !tree.Paused, "Tower exit must remove hazards and release time slow");
+        RequireCleanExit(tree, hazard, blade, "Tower victory exit");
 
         session.SavePlayerHp(35f);
         SendKey(Key.R, true);
@@ -128,7 +124,29 @@ public static class TerminalFlowSmoke
         tower = await Next<TowerThroneRoom>(tree, victory);
         CheckFreshAttempt(tree, tower, session);
 
+        boss = await WakeTower(tree, tower);
+        (hazard, blade) = await PrepareLiveHazards(tree, tower, boss);
+        session.SavePlayerHp(35f);
+        beforeReset = tower;
+        SendKey(Key.R, true);
+        tower = await Next<TowerThroneRoom>(tree, beforeReset);
+        SendKey(Key.R, false);
+        SetAction("time_slow", false);
+        RequireCleanExit(tree, hazard, blade, "Tower R reset");
+        CheckFreshAttempt(tree, tower, session);
+
+        boss = await WakeTower(tree, tower);
+        (hazard, blade) = await PrepareLiveHazards(tree, tower, boss);
+        session.SavePlayerHp(35f);
+        SendKey(Key.Escape, true);
+        await WaitUntil(tree, () => tree.Paused, "pause while Tower hazards are still active");
+        SendKey(Key.Escape, false);
+        Require(hazard.IsActive && !blade.IsConsumed && Engine.TimeScale == 1.0 && !GetResources(tower).TimeSlow.Active,
+            "Tower pause must release time slow while the shockwave and blade are still active");
+        SetAction("time_slow", false);
         var title = await ReturnToTitle(tree, tower);
+        RequireCleanExit(tree, hazard, blade, "Tower return to title");
+        Require(!session.HasPlayerState, "Tower return to title must clear the saved checkpoint");
         SendKey(Key.Enter);
         var tutorial = await Next<TutorialStage>(tree, title);
         Require(tutorial.SceneFilePath == "res://Scenes/Tutorial/Movement.tscn", "Title must start the movement tutorial");
@@ -150,16 +168,49 @@ public static class TerminalFlowSmoke
         }, inLocalCoords: true);
         tower = await Next<TowerThroneRoom>(tree, title);
         CheckFreshAttempt(tree, tower, session);
+        return await ReturnToTitle(tree, tower);
     }
 
     private static async Task<TitleScreen> ReturnToTitle(SceneTree tree, Node stage)
     {
-        var pause = stage.GetNode<PauseMenuOverlay>("PauseMenuLayer");
-        pause.Open();
+        if (!tree.Paused)
+            stage.GetNode<PauseMenuOverlay>("PauseMenuLayer").Open();
         await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
         SendButton(JoyButton.DpadUp);
         SendButton(JoyButton.A);
         return await Next<TitleScreen>(tree, stage);
+    }
+
+    private static async Task<(TowerShockwave Wave, EnemyProjectile Blade)> PrepareLiveHazards(
+        SceneTree tree, TowerThroneRoom tower, TowerAdjudicatorBoss boss)
+    {
+        Require(boss.TakeDamage(30f) && boss.Phase == 2, "Tower overload must start before hazard setup");
+        await WaitUntil(tree, () => boss.IsLaunchingGroundShockwave, "Tower ground shockwave");
+        var timeSlow = GetResources(tower).TimeSlow;
+        SetAction("time_slow", true);
+        TowerShockwave? wave = null;
+        EnemyProjectile? blade = null;
+        await WaitUntil(tree, () =>
+        {
+            wave = null;
+            blade = null;
+            foreach (Node child in tower.GetChildren())
+            {
+                if (child is TowerShockwave { IsActive: true } activeWave)
+                    wave = activeWave;
+                if (child is EnemyProjectile { IsConsumed: false } activeBlade && activeBlade.SourceEnemy == boss)
+                    blade = activeBlade;
+            }
+            return timeSlow.Active && timeSlow.Resource < timeSlow.Config.MaxResource && wave is not null && blade is not null;
+        }, "Tower shockwave and paired blades during active time slow");
+        return (wave!, blade!);
+    }
+
+    private static void RequireCleanExit(SceneTree tree, TowerGroundHazard hazard, EnemyProjectile blade, string route)
+    {
+        Require(!GodotObject.IsInstanceValid(hazard) && !GodotObject.IsInstanceValid(blade) &&
+            tree.GetNodeCountInGroup(EnemyProjectile.GroupName) == 0 && Engine.TimeScale == 1.0 && !tree.Paused,
+            $"{route} must free the shockwave and blade and restore normal time");
     }
 
     private static async Task<TowerAdjudicatorBoss> WakeTower(SceneTree tree, TowerThroneRoom tower)
