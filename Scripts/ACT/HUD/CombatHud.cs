@@ -241,7 +241,7 @@ public partial class CombatHud : Control
         if (cue.Result == DefenseResult.PerfectBlocked)
         {
             string label = cue.ProjectileReflected ? "完美格挡 · 弹丸弹反"
-                : cue.EnemyStaggered ? "完美格挡 · 震慑破势" : "完美格挡 · 拼刀削架";
+                : cue.IsBladeClash ? "完美格挡 · 拼刀削架" : "完美格挡 · 震慑破势";
             ShowEventBanner(label, RuinGeometryPalette.TelegraphNormal, 1.1f, 26);
         }
         else if (cue.Result == DefenseResult.PerfectDodged)

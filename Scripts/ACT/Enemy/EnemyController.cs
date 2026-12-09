@@ -125,6 +125,7 @@ public partial class EnemyController : CharacterBody2D
     public virtual bool IsInvulnerable => false;
     public virtual bool HasFrontalDefense => false;
     public bool IsFrontalDefenseActive => HasFrontalDefense && !IsShieldBroken && !IsPostureBroken && !IsDefeated;
+    public virtual bool DefersFrontalSkillContact => IsFrontalDefenseActive;
     public virtual bool IsFacingLocked =>
         State is EnemyState.Telegraph or EnemyState.Strike or EnemyState.Recover
             or EnemyState.Hitstun or EnemyState.ShieldBroken or EnemyState.PostureBroken

@@ -437,7 +437,7 @@ public partial class PlayerController : CharacterBody2D
     }
 
     private bool ShouldDeferFrontalSkillContact(EnemyController enemy, int referenceFacing)
-        => enemy.IsFrontalDefenseActive &&
+        => enemy.DefersFrontalSkillContact &&
            !EnemyHitContext.IsOnBackSide(_skillStartPosition.X, enemy.GlobalPosition.X, referenceFacing) &&
            !EnemyHitContext.HasCrossedHorizontalCenterline(_skillStartPosition.X, GlobalPosition.X, enemy.GlobalPosition.X, referenceFacing);
 
@@ -481,7 +481,7 @@ public partial class PlayerController : CharacterBody2D
                 GlobalPosition.X,
                 enemy.GlobalPosition.X,
                 pending.InitialFacing);
-            if (!enemy.IsFrontalDefenseActive || crossed)
+            if (!enemy.DefersFrontalSkillContact || crossed)
             {
                 _pendingSkillContacts.RemoveAt(i);
                 ResolveSkillHitOnEnemy(enemy, pending.InitialFacing);
@@ -637,7 +637,8 @@ public partial class PlayerController : CharacterBody2D
             Position: GlobalPosition,
             DeliveryKind: deliveryKind,
             ProjectileReflected: resolution.ProjectileReflected,
-            EnemyStaggered: resolution.EnemyStaggered));
+            IsBladeClash: resolution.Result == DefenseResult.PerfectBlocked && deliveryKind == AttackDeliveryKind.Melee &&
+                !resolution.EnemyStaggered));
     }
 
     private void EnterHitstun(string reason)

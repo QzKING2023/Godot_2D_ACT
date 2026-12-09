@@ -52,7 +52,7 @@ public readonly record struct PlayerDefenseCue(
     Vector2 Position,
     AttackDeliveryKind DeliveryKind = AttackDeliveryKind.Melee,
     bool ProjectileReflected = false,
-    bool EnemyStaggered = false);
+    bool IsBladeClash = false);
 
 /// <summary>Read-only presentation cue emitted when an enemy begins an attack telegraph.</summary>
 public readonly record struct EnemyTelegraphCue(

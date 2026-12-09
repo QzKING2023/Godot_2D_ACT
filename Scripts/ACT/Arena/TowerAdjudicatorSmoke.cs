@@ -237,7 +237,8 @@ public static class TowerAdjudicatorSmoke
 
     private static void SetAction(string action, bool pressed)
     {
-        Godot.Input.ParseInputEvent(new InputEventAction { Action = action, Pressed = pressed });
+        using var inputEvent = new InputEventAction { Action = action, Pressed = pressed };
+        Godot.Input.ParseInputEvent(inputEvent);
         Godot.Input.FlushBufferedEvents();
     }
 }

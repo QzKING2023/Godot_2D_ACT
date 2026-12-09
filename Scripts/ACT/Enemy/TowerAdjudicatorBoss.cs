@@ -52,6 +52,8 @@ public partial class TowerAdjudicatorBoss : EnemyController
     [Export] public float ArenaMaxX { get; set; } = float.PositiveInfinity;
 
     public override bool HasPosture => true;
+    public override bool DefersFrontalSkillContact => CanBladeCounter;
+    private bool CanBladeCounter => State is EnemyState.Idle or EnemyState.Chase || IsInLateRecovery;
     public bool IsUsingBladeVolley => (State is EnemyState.Telegraph or EnemyState.Strike) && CurrentAttack == BladeVolley;
     public Vector2 BladeMuzzle => GlobalPosition + new Vector2(Facing * 32f, -10f);
     public Vector2 BladeAimDirection => BladeMuzzle.DirectionTo(_volleyTarget);
@@ -233,7 +235,7 @@ public partial class TowerAdjudicatorBoss : EnemyController
             return false;
         }
 
-        if (State is not (EnemyState.Idle or EnemyState.Chase) && !IsInLateRecovery)
+        if (!CanBladeCounter)
             return false;
 
         ulong now = NowMsec;

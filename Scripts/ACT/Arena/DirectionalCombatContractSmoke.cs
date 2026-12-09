@@ -398,7 +398,8 @@ public static partial class DirectionalCombatContractSmoke
 
     private static void SendAction(string action, bool pressed)
     {
-        Godot.Input.ParseInputEvent(new InputEventAction { Action = action, Pressed = pressed });
+        using var inputEvent = new InputEventAction { Action = action, Pressed = pressed };
+        Godot.Input.ParseInputEvent(inputEvent);
         Godot.Input.FlushBufferedEvents();
     }
 
@@ -463,6 +464,8 @@ public static partial class DirectionalCombatContractSmoke
             DynamicFacingSkillCrossWait,
             ShieldBrokenShortSkillStart,
             ShieldBrokenShortSkillWait,
+            TowerSkillCrossStart,
+            TowerSkillCrossWait,
             Done
         }
 
@@ -474,6 +477,8 @@ public static partial class DirectionalCombatContractSmoke
         private FrontalShieldProbeEnemy _enemy = null!;
         private StageEnemyRoster _roster = null!;
         private CombatAudioController _audio = null!;
+        private TowerAdjudicatorBoss _tower = null!;
+        private int _bladeCounters;
         private CombatWindowConfig _windows = null!;
 
         private Step _step = Step.Settle;
@@ -789,6 +794,47 @@ public static partial class DirectionalCombatContractSmoke
                         {
                             _failures.Add($"shield-broken short frontal skill mismatch: endX={_player.GlobalPosition.X:0.0} landedDuringDash={_landedDuringShieldBrokenDash} hp={_enemy.Hp}/{_hpBefore} deflects={_rosterDeflectCount - _deflectBefore} landed={_landedCount - _landedBefore}");
                         }
+                        Transition(Step.TowerSkillCrossStart);
+                    }
+                    break;
+
+                case Step.TowerSkillCrossStart:
+                    _roster.Unregister(_enemy);
+                    _stage.RemoveChild(_enemy);
+                    _enemy.Free();
+                    _windows.SkillSeconds = 0.18f;
+                    PrepareActor(EnemyX - 80f, moveRight: true);
+                    _tower = new TowerAdjudicatorBoss { Position = new Vector2(EnemyX, ProbeFloorY - 50f) };
+                    _stage.AddChild(_tower);
+                    _tower.Bind(_player, _windows);
+                    _roster.Register(_tower);
+                    _roster.EnemyBladeCounterDeflected += _ => _bladeCounters++;
+                    Transition(Step.TowerSkillCrossWait);
+                    break;
+
+                case Step.TowerSkillCrossWait:
+                    if (_stepFrames == 3)
+                    {
+                        var frontalHit = new EnemyHitContext(1f, _player.GlobalPosition, Vector2.Right);
+                        _tower.TakeHit(frontalHit);
+                        _tower.TakeHit(frontalHit);
+                        _hpBefore = _tower.Hp;
+                        _landedBefore = _landedCount;
+                        SendAction("skill", true);
+                    }
+                    if (_stepFrames == 5) SendAction("skill", false);
+                    if (_stepFrames >= 8 && _player.State != PlayerState.Skill)
+                    {
+                        SendAction("move_right", false);
+                        if (_player.GlobalPosition.X <= EnemyX || !_tower.IsOnFloor() || _hpBefore != 48f ||
+                            _tower.Hp != _hpBefore - _player.SkillDamage || _landedCount != _landedBefore + 1 ||
+                            _bladeCounters != 0)
+                        {
+                            _failures.Add($"tower centerline skill mismatch: endX={_player.GlobalPosition.X:0.0} hp={_tower.Hp}/{_hpBefore} counters={_bladeCounters}");
+                        }
+                        var followUp = new EnemyHitContext(1f, _player.GlobalPosition, Vector2.Left);
+                        if (_tower.TakeHit(followUp) != EnemyHitOutcome.Damaged || _bladeCounters != 0)
+                            _failures.Add("tower centerline skill did not clear the frontal hit count");
                         CompleteProbe();
                     }
                     break;
@@ -827,7 +873,7 @@ public static partial class DirectionalCombatContractSmoke
 
             if (_failures.Count == 0)
             {
-                GD.Print("[Smoke] PASS live physics directional slash & centerline-penetrating skill dash (front deflect, back hit, centerline pierce, back entry, uncrossed deflect)");
+                GD.Print("[Smoke] PASS live physics directional slash & centerline-penetrating skill dash (front deflect, back hit, centerline pierce, back entry, uncrossed deflect, tower blade counter bypass)");
             }
             else
             {

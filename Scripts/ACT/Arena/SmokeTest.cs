@@ -84,6 +84,9 @@ public partial class SmokeTest : Node
                 return;
             }
             GD.Print("[Smoke] PASS R reset (new arena instance started, TimeScale=1.0)");
+            // Complete managed cleanup of the freed probe scenes while Godot is still running.
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
             GetTree().Quit(0);
             return;
         }
