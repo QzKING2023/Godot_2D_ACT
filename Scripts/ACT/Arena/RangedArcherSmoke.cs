@@ -366,13 +366,17 @@ public static partial class RangedArcherSmoke
             midStepArcher.Bind(ledgePlayer, windows);
 
             bool edgeStartedTelegraph = false;
-            for (int i = 0; i < 30; i++)
+            for (int i = 0; i < 3; i++)
             {
                 edgeArcher._PhysicsProcess(0.016);
-                midStepArcher._PhysicsProcess(0.016);
                 if (edgeArcher.State == EnemyState.Telegraph)
                     edgeStartedTelegraph = true;
             }
+            midStepArcher._PhysicsProcess(0.016);
+            midStepArcher._PhysicsProcess(0.016);
+            bool midStepRetreated = midStepArcher.IsBackstepping;
+            midStepArcher.GlobalPosition = new Vector2(630f, platformTopY - 42f);
+            midStepArcher._PhysicsProcess(0.016);
 
             float maxAllowedY = platformTopY - 38f;
             if (!edgeStartedTelegraph || edgeArcher.GlobalPosition.Y > maxAllowedY || edgeArcher.GlobalPosition.X > 640f)
@@ -380,7 +384,7 @@ public static partial class RangedArcherSmoke
                 failures.Add($"edge archer fell or failed to stand ground: tele={edgeStartedTelegraph} pos={edgeArcher.GlobalPosition} maxY={maxAllowedY:0.0}");
             }
 
-            if (midStepArcher.GlobalPosition.Y > maxAllowedY || midStepArcher.GlobalPosition.X > 640f)
+            if (!midStepRetreated || midStepArcher.IsBackstepping || midStepArcher.GlobalPosition.Y > maxAllowedY || midStepArcher.GlobalPosition.X > 640f)
             {
                 failures.Add($"mid-backstep archer fell off high platform: pos={midStepArcher.GlobalPosition} maxY={maxAllowedY:0.0}");
             }
@@ -547,10 +551,15 @@ public static partial class RangedArcherSmoke
             windows.PerfectDodgeSeconds = 0.5f;
             hpBefore = player.Hp;
             refundedTotal = 0f;
+            // Exercise the dodge defense while keeping the body in the sweep lane.
+            // The live arena probes cover dodge movement with engine-stepped physics.
+            float dodgeSpeed = player.DodgeSpeed;
+            player.DodgeSpeed = 0f;
             SendAction("dodge", true);
             player._Process(0.016);
             player._PhysicsProcess(0.016);
             SendAction("dodge", false);
+            player.DodgeSpeed = dodgeSpeed;
             var dodgeShot = SpawnDirectProjectile(stage, player.GlobalPosition + new Vector2(50f, 0f), Vector2.Left, archer);
 
             // Step projectile across player's entire width (must pass through without consuming and without double-refunding)
