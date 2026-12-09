@@ -61,9 +61,10 @@ public static partial class LockGateEncounterSmoke
             return;
         }
 
-        Camera2D? prevCam = host.GetViewport()?.GetCamera2D();
+        var viewport = new SubViewport { World2D = new World2D() };
         Node stageNode = packed.Instantiate();
-        host.AddChild(stageNode);
+        viewport.AddChild(stageNode);
+        host.AddChild(viewport);
         try
         {
             var env = stageNode.GetNodeOrNull<RuinEnvironmentLayer>("RuinEnvironment");
@@ -148,9 +149,8 @@ public static partial class LockGateEncounterSmoke
         }
         finally
         {
-            host.RemoveChild(stageNode);
-            stageNode.Free();
-            prevCam?.MakeCurrent();
+            host.RemoveChild(viewport);
+            viewport.Free();
         }
     }
 

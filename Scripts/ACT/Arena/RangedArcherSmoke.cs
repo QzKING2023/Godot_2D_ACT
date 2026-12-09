@@ -460,6 +460,8 @@ public static partial class RangedArcherSmoke
 
     private static void CheckPlayerProjectileInteractionsAndReflectKill(Node host, List<string> failures)
     {
+        // Keep the projectile sweep from contacting the live CoreLoop player.
+        var viewport = new SubViewport { World2D = new World2D() };
         var stage = new Node2D { Name = "RangedArcherInteractionStage" };
         AddStaticBox(stage, "Floor", new Rect2(0f, ProbeFloorY, 1280f, 80f));
         AddStaticBox(stage, "FarLeftWall", new Rect2(40f, ProbeFloorY - 220f, 40f, 220f));
@@ -500,7 +502,8 @@ public static partial class RangedArcherSmoke
         stage.AddChild(archer);
         stage.AddChild(shieldDummy);
         stage.AddChild(roster);
-        host.AddChild(stage);
+        viewport.AddChild(stage);
+        host.AddChild(viewport);
 
         float refundedTotal = 0f;
         int shieldDeflectCount = 0;
@@ -649,8 +652,8 @@ public static partial class RangedArcherSmoke
         {
             SendAction("block", false);
             SendAction("dodge", false);
-            host.RemoveChild(stage);
-            stage.Free();
+            host.RemoveChild(viewport);
+            viewport.Free();
         }
     }
 
