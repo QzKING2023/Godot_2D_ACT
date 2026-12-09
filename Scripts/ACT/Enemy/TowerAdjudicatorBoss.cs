@@ -27,6 +27,15 @@ public partial class TowerAdjudicatorBoss : EnemyController
     private static readonly BossAttackDefinition BladeCounter =
         new(BossAttackKind.Normal, "架刃当身 · 反斩", "BLOCK or DODGE",
             16f, 0.45f, 0.18f, 0.48f, 170f, 0f);
+    private static readonly BossAttackDefinition CrimsonCounter =
+        new(BossAttackKind.BreakGrab, "架刃当身 · 绯红突刺", "DODGE or K",
+            26f, 0.58f, 0.20f, 0.48f, 205f, 0f);
+    private static readonly BossAttackDefinition GroundShockwave =
+        new(BossAttackKind.BreakGrab, "裂地震波", "JUMP or DODGE",
+            24f, 0.76f, 0.47f, 0.40f, 0f, 0f);
+    private static readonly BossAttackDefinition RingArray =
+        new(BossAttackKind.DelayedArea, "裁决环阵", "MOVE or DODGE",
+            26f, 0.54f, 0.18f, 0f, 0f, 135f);
 
     private const float ComboStartRange = 270f;
     private const float HeavyStartRange = 175f;
@@ -41,20 +50,34 @@ public partial class TowerAdjudicatorBoss : EnemyController
     private const float LungeSpeed = 680f;
 
     private readonly List<EnemyProjectile> _ownedProjectiles = new();
+    private readonly List<TowerGroundHazard> _ownedHazards = new();
     private int _closeAttackIndex;
     private int _frontalHits;
     private ulong _frontalWindowStartedAt;
     private Vector2 _volleyTarget;
     private int _volleyShotsRemaining;
     private float _nextVolleyShotAt;
+    private ulong _overloadEndsAt;
+    private ulong _sniperShotAt;
+    private int _phaseTwoAttackIndex;
+    private bool _useCrimsonCounter;
+    private int _shockwaveDirection;
+    private float _arenaAnchorX;
 
     [Export] public float ArenaMinX { get; set; } = float.NegativeInfinity;
     [Export] public float ArenaMaxX { get; set; } = float.PositiveInfinity;
+    [Export] public float ArenaGroundY { get; set; }
 
     public override bool HasPosture => true;
+    public int Phase { get; private set; } = 1;
+    public override bool IsInvulnerable => NowMsec < _overloadEndsAt;
     public override bool DefersFrontalSkillContact => CanBladeCounter;
-    private bool CanBladeCounter => State is EnemyState.Idle or EnemyState.Chase || IsInLateRecovery;
-    public bool IsUsingBladeVolley => (State is EnemyState.Telegraph or EnemyState.Strike) && CurrentAttack == BladeVolley;
+    private bool CanBladeCounter => !IsInvulnerable && (State is EnemyState.Idle or EnemyState.Chase || IsInLateRecovery);
+    public bool IsUsingBladeVolley => (State is EnemyState.Telegraph or EnemyState.Strike) && IsAttack(BladeVolley);
+    public bool IsTelegraphingGroundShockwave => State == EnemyState.Telegraph && CurrentAttack == GroundShockwave;
+    public Rect2 GroundShockwaveWarning => new(
+        new Vector2(LeftEdge, ArenaGroundY - TowerShockwave.Height),
+        new Vector2(RightEdge - LeftEdge, TowerShockwave.Height));
     public Vector2 BladeMuzzle => GlobalPosition + new Vector2(Facing * 32f, -10f);
     public Vector2 BladeAimDirection => BladeMuzzle.DirectionTo(_volleyTarget);
     public Vector2 BladeAimPoint => _volleyTarget;
@@ -73,7 +96,22 @@ public partial class TowerAdjudicatorBoss : EnemyController
     protected override bool ShouldEnterHitstunOnDamage() => false;
     protected override bool AllowContinuousStrikeResolution => IsLungingAttack;
 
-    private bool IsLungingAttack => CurrentAttack == FirstSlash || CurrentAttack == CrimsonThrust;
+    private bool IsLungingAttack => IsAttack(FirstSlash) || IsAttack(CrimsonThrust) || IsAttack(CrimsonCounter);
+    private float LeftEdge => float.IsFinite(ArenaMinX) ? ArenaMinX : _arenaAnchorX - VolleyRange / 2f;
+    private float RightEdge => float.IsFinite(ArenaMaxX) ? ArenaMaxX : _arenaAnchorX + VolleyRange / 2f;
+    private BossAttackDefinition PhaseAttack(BossAttackDefinition attack)
+    {
+        if (Phase == 1)
+            return attack;
+        return attack with
+        {
+            RecoverySeconds = attack.RecoverySeconds * 0.8f,
+            ActiveSeconds = attack == BladeVolley ? 0.62f : attack.ActiveSeconds
+        };
+    }
+
+    private bool IsAttack(BossAttackDefinition attack) => CurrentAttack == PhaseAttack(attack);
+    private bool BeginDuelAttack(BossAttackDefinition attack) => TryBeginTelegraph(PhaseAttack(attack));
 
     protected override void ThinkIdleOrChase()
     {
@@ -83,13 +121,35 @@ public partial class TowerAdjudicatorBoss : EnemyController
             return;
         }
 
+        if (CanStartAttack && Phase == 2 && Mathf.Abs(GlobalPosition.X - player.GlobalPosition.X) <= VolleyRange)
+        {
+            int attackIndex = _phaseTwoAttackIndex;
+            _phaseTwoAttackIndex = (_phaseTwoAttackIndex + 1) % 4;
+            if (attackIndex == 0)
+            {
+                BeginGroundShockwave(player.GlobalPosition);
+                return;
+            }
+            if (attackIndex == 1)
+            {
+                Velocity = Velocity with { X = 0f };
+                TryBeginTelegraph(RingArray);
+                return;
+            }
+            if (attackIndex == 3)
+            {
+                BeginBladeVolley(player.GlobalPosition);
+                return;
+            }
+        }
+
         if (CanStartAttack && IsInAttackRange(ComboStartRange))
         {
             Velocity = Velocity with { X = 0f };
             switch (_closeAttackIndex)
             {
                 case 1 when IsInAttackRange(HeavyStartRange):
-                    TryBeginTelegraph(ChargedCleave);
+                    BeginDuelAttack(ChargedCleave);
                     _closeAttackIndex = 2;
                     break;
                 case 2:
@@ -97,7 +157,7 @@ public partial class TowerAdjudicatorBoss : EnemyController
                     _closeAttackIndex = 0;
                     break;
                 default:
-                    TryBeginTelegraph(FirstSlash);
+                    BeginDuelAttack(FirstSlash);
                     _closeAttackIndex = 1;
                     break;
             }
@@ -113,7 +173,7 @@ public partial class TowerAdjudicatorBoss : EnemyController
         base.ThinkIdleOrChase();
     }
 
-    protected override BossAttackDefinition SelectNextAttack() => FirstSlash;
+    protected override BossAttackDefinition SelectNextAttack() => PhaseAttack(FirstSlash);
 
     private void BeginBladeVolley(Vector2 target)
     {
@@ -121,7 +181,17 @@ public partial class TowerAdjudicatorBoss : EnemyController
         Velocity = Velocity with { X = 0f };
         if (IsOnFloor() && GetRetreatSpeed(1f / Engine.PhysicsTicksPerSecond) != 0f)
             Velocity = Velocity with { Y = -VolleyHopSpeed };
-        TryBeginTelegraph(BladeVolley);
+        BeginDuelAttack(BladeVolley);
+    }
+
+    private void BeginGroundShockwave(Vector2 target)
+    {
+        _shockwaveDirection = target.X >= (LeftEdge + RightEdge) * 0.5f ? 1 : -1;
+        float edge = _shockwaveDirection > 0 ? LeftEdge : RightEdge;
+        GlobalPosition = new Vector2(edge, ArenaGroundY - BodySize.Y * 0.5f);
+        Velocity = Vector2.Zero;
+        UpdateFacing();
+        TryBeginTelegraph(GroundShockwave);
     }
 
     protected override float GetTelegraphHorizontalVelocity(float dt)
@@ -137,17 +207,43 @@ public partial class TowerAdjudicatorBoss : EnemyController
 
     protected override void BeginStrike()
     {
-        if (CurrentAttack == BladeVolley)
+        if (IsAttack(BladeVolley))
         {
-            _volleyShotsRemaining = 2;
+            _volleyShotsRemaining = Phase == 2 ? 3 : 2;
             _nextVolleyShotAt = Now;
         }
         base.BeginStrike();
+        if (CurrentAttack == GroundShockwave)
+        {
+            float endX = _shockwaveDirection > 0 ? RightEdge : LeftEdge;
+            AddHazard(new TowerShockwave(), new Vector2(GlobalPosition.X, ArenaGroundY))
+                .Launch(endX, GroundShockwave.Damage);
+            _sniperShotAt = NowMsec + 350;
+        }
+        else if (CurrentAttack == RingArray)
+        {
+            PlaceRings();
+            if (TargetPlayer is { } player && IsInstanceValid(player))
+                FireFan(player.GlobalPosition, EnemyProjectile.DefaultEnemySpeed, 5, 0.12f);
+        }
     }
 
     protected override void ResolveStrike()
     {
-        if (CurrentAttack != BladeVolley)
+        if (CurrentAttack == GroundShockwave)
+        {
+            if (_sniperShotAt != 0 && NowMsec >= _sniperShotAt)
+            {
+                _sniperShotAt = 0;
+                if (TargetPlayer is { } player && IsInstanceValid(player))
+                    FireFan(player.GlobalPosition, 780f, 2, 0.10f);
+            }
+            return;
+        }
+        if (CurrentAttack == RingArray)
+            return;
+
+        if (!IsAttack(BladeVolley))
         {
             base.ResolveStrike();
             return;
@@ -158,29 +254,40 @@ public partial class TowerAdjudicatorBoss : EnemyController
 
         _volleyShotsRemaining--;
         _nextVolleyShotAt = Now + VolleyShotInterval;
-        SpawnBlade();
+        SpawnBlade(BladeAimDirection, EnemyProjectile.DefaultEnemySpeed);
     }
 
-    private void SpawnBlade()
+    private void FireFan(Vector2 target, float speed, int count, float spacing)
+    {
+        Vector2 aim = BladeMuzzle.DirectionTo(target);
+        if (aim == Vector2.Zero)
+            aim = new Vector2(Facing, 0f);
+        for (int i = 0; i < count; i++)
+            SpawnBlade(aim.Rotated((i - (count - 1) * 0.5f) * spacing), speed);
+    }
+
+    private void SpawnBlade(Vector2 direction, float speed)
     {
         _ownedProjectiles.RemoveAll(projectile => !IsInstanceValid(projectile) || projectile.IsConsumed);
         Vector2 origin = BladeMuzzle;
-        Vector2 direction = BladeAimDirection;
         if (direction == Vector2.Zero)
             direction = new Vector2(Facing, 0f);
         var blade = new EnemyProjectile();
         GetParent().AddChild(blade);
-        blade.Initialize(origin, direction, EnemyProjectile.DefaultEnemySpeed, BladeVolley.Damage, this);
+        blade.Initialize(origin, direction, speed, BladeVolley.Damage, this);
         _ownedProjectiles.Add(blade);
         EmitProjectileFired(new EnemyProjectileFiredCue(origin, direction, blade.Damage));
     }
 
     protected override bool ProcessCustomPhysicsState(float dt)
     {
+        if (IsInvulnerable)
+            return true;
+
         if (State == EnemyState.Strike && IsLungingAttack && TargetPlayer is { } player && IsInstanceValid(player))
         {
             float ahead = (player.GlobalPosition.X - GlobalPosition.X) * Facing;
-            float spaceToLunge = Facing > 0 ? ArenaMaxX - GlobalPosition.X : GlobalPosition.X - ArenaMinX;
+            float spaceToLunge = Facing > 0 ? RightEdge - GlobalPosition.X : GlobalPosition.X - LeftEdge;
             float remaining = Mathf.Max(0f, Mathf.Min(ahead - LungeStopDistance, spaceToLunge));
             Velocity = Velocity with { X = Facing * Mathf.Min(LungeSpeed, remaining / Mathf.Max(dt, 0.001f)) };
         }
@@ -194,10 +301,17 @@ public partial class TowerAdjudicatorBoss : EnemyController
     protected override void OnStrikeEnded()
     {
         Velocity = Velocity with { X = 0f };
-        if (CurrentAttack == FirstSlash)
-            TryBeginTelegraph(SecondSlash);
-        else if (CurrentAttack == SecondSlash)
-            TryBeginTelegraph(CrimsonThrust);
+        if (IsAttack(FirstSlash))
+            BeginDuelAttack(SecondSlash);
+        else if (IsAttack(SecondSlash))
+            BeginDuelAttack(CrimsonThrust);
+        else if (CurrentAttack == RingArray && TargetPlayer is { } player && IsInstanceValid(player))
+        {
+            float approachX = Mathf.Clamp(player.GlobalPosition.X - Facing * 215f, LeftEdge, RightEdge);
+            GlobalPosition = GlobalPosition with { X = approachX };
+            SetFacing(player.GlobalPosition.X >= approachX ? 1 : -1);
+            BeginDuelAttack(FirstSlash);
+        }
         else
             base.OnStrikeEnded();
     }
@@ -207,7 +321,7 @@ public partial class TowerAdjudicatorBoss : EnemyController
         if (resolution.Result != DefenseResult.PerfectBlocked)
             return;
 
-        if (CurrentAttack == ChargedCleave)
+        if (IsAttack(ChargedCleave))
         {
             ApplyPerfectBlockPosture(45f);
             EnterHitstun("charged cleave parried", 0.90f);
@@ -220,7 +334,7 @@ public partial class TowerAdjudicatorBoss : EnemyController
 
     protected override void OnRecoverEnded()
     {
-        SetNextAttackCooldown(0.14f);
+        SetNextAttackCooldown(Phase == 2 ? 0.112f : 0.14f);
         base.OnRecoverEnded();
     }
 
@@ -251,31 +365,96 @@ public partial class TowerAdjudicatorBoss : EnemyController
     {
         _frontalHits = 0;
         Velocity = Velocity with { X = 0f };
-        TryBeginTelegraph(BladeCounter);
+        BeginDuelAttack(_useCrimsonCounter ? CrimsonCounter : BladeCounter);
+        _useCrimsonCounter = Phase == 2 && !_useCrimsonCounter;
         EmitBladeCounterDeflected(new EnemyBladeCounterCue(GlobalPosition, Facing));
     }
 
     protected override void OnReset()
     {
+        Phase = 1;
+        _overloadEndsAt = 0;
+        _phaseTwoAttackIndex = 0;
+        _useCrimsonCounter = false;
+        _arenaAnchorX = GlobalPosition.X;
         _closeAttackIndex = 0;
         _frontalHits = 0;
-        ClearOwnedBlades();
+        ClearOwnedHazards();
     }
 
     protected override void OnDamagedPostApply(bool defeated)
     {
         if (defeated)
-            ClearOwnedBlades();
+            ClearOwnedHazards();
+        else if (Phase == 1 && Hp <= 25f)
+            BeginOverload();
+    }
+
+    private void BeginOverload()
+    {
+        Phase = 2;
+        _overloadEndsAt = NowMsec + 750;
+        Velocity = Vector2.Zero;
+        _frontalHits = 0;
+        ClearPendingAttack();
+        ClearOwnedHazards();
+        ReforgePosture();
+        SetState(EnemyState.Idle, "phase 2 overload pulse");
+        SetNextAttackCooldown(0.75f);
+
+        if (TargetPlayer is { } player && IsInstanceValid(player))
+        {
+            Vector2 offset = player.GlobalPosition - GlobalPosition;
+            if (Mathf.Abs(offset.X) <= 420f && Mathf.Abs(offset.Y) < 160f)
+            {
+                int direction = Mathf.Abs(offset.X) > 1f ? Mathf.Sign(offset.X) : Facing;
+                player.ApplyExternalHorizontalPush(direction * 540f, 0.32f);
+            }
+        }
+
+        EmitOverloadPulseTriggered(new EnemyOverloadPulseCue(GlobalPosition, PhaseNumber: 2));
     }
 
     public override void _ExitTree()
     {
-        ClearOwnedBlades();
+        ClearOwnedHazards();
         base._ExitTree();
     }
 
-    private void ClearOwnedBlades()
+    protected override void OnPostureBroken() => ClearOwnedHazards();
+
+    private void PlaceRings()
     {
+        float arenaWidth = RightEdge - LeftEdge;
+        float targetX = TargetPlayer is { } player && IsInstanceValid(player) ? player.GlobalPosition.X : GlobalPosition.X;
+        float[] centers = [LeftEdge + arenaWidth / 6f, LeftEdge + arenaWidth / 2f, RightEdge - arenaWidth / 6f];
+        System.Array.Sort(centers, (a, b) => Mathf.Abs(a - targetX).CompareTo(Mathf.Abs(b - targetX)));
+        for (int i = 0; i < centers.Length; i++)
+        {
+            AddHazard(new TowerJudgmentRing(), new Vector2(centers[i], ArenaGroundY))
+                .Arm(RingArray.HazardRadius, RingArray.Damage, (ulong)(1500 + i * 350), () => NowMsec);
+        }
+    }
+
+    private THazard AddHazard<THazard>(THazard hazard, Vector2 groundPosition) where THazard : TowerGroundHazard
+    {
+        _ownedHazards.RemoveAll(hazard => !IsInstanceValid(hazard) || !hazard.IsActive);
+        GetParent().AddChild(hazard);
+        hazard.GlobalPosition = groundPosition;
+        hazard.Target = TargetPlayer;
+        _ownedHazards.Add(hazard);
+        return hazard;
+    }
+
+    private void ClearOwnedHazards()
+    {
+        _sniperShotAt = 0;
+        foreach (TowerGroundHazard hazard in _ownedHazards)
+        {
+            if (IsInstanceValid(hazard))
+                hazard.Cancel();
+        }
+        _ownedHazards.Clear();
         foreach (EnemyProjectile blade in _ownedProjectiles)
         {
             if (IsInstanceValid(blade) && !blade.IsConsumed)

@@ -614,11 +614,14 @@ public partial class EnemyController : CharacterBody2D
             Velocity = Velocity with { X = 0f };
             _postureBreakEndsAt = now + PostureBreakDurationMsec;
             SetState(EnemyState.PostureBroken, "posture broken");
+            OnPostureBroken();
         }
         PostureReduced?.Invoke(new EnemyPostureReducedCue(source, loss, Posture, GlobalPosition));
         if (depleted && IsPostureBroken)
             PostureBreakChanged?.Invoke(new EnemyPostureBreakCue(true, GlobalPosition, PostureBreakDurationMsec / 1000f));
     }
+
+    protected virtual void OnPostureBroken() { }
 
     private void UpdatePosture()
     {

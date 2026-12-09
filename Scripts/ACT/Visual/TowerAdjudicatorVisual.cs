@@ -3,11 +3,24 @@ using Godot;
 
 namespace ACTSpike.ACT.Visual;
 
-/// <summary>Phase-one aim cue for the Tower Adjudicator's physical blades.</summary>
+/// <summary>Distinct ground and blade cues for the Tower Adjudicator.</summary>
 public partial class TowerAdjudicatorVisual : EnemyVisual
 {
     protected override void DrawTelegraphOrStrike()
     {
+        if (BoundEnemy is TowerAdjudicatorBoss { IsTelegraphingGroundShockwave: true } waveBoss)
+        {
+            Rect2 band = waveBoss.GroundShockwaveWarning;
+            band.Position = ToLocal(band.Position);
+            Color crimson = RuinGeometryPalette.TelegraphBreakGrab;
+            DrawRect(band, crimson with { A = 0.16f + 0.34f * waveBoss.TelegraphProgress });
+            DrawRect(band, crimson, false, 2f);
+            Vector2 groundTip = new(waveBoss.Facing * 33f, band.End.Y);
+            Vector2 tip = groundTip + Vector2.Up * (1f - waveBoss.TelegraphProgress) * 38f;
+            DrawLine(tip + Vector2.Up * 84f, tip, crimson, 7f, true);
+            return;
+        }
+
         if (BoundEnemy is not TowerAdjudicatorBoss { IsUsingBladeVolley: true } boss)
         {
             base.DrawTelegraphOrStrike();

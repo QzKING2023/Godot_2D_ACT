@@ -167,8 +167,138 @@ public static class TowerAdjudicatorSmoke
             boss.Step(19610);
             Expect(boss.TakeHit(slash) == EnemyHitOutcome.Damaged && bladeCounters == 1,
                 "three frontal hits outside the 1.60s window do not trigger a counter");
+
+            windows.EnemyInitialDelaySeconds = 0f;
+            boss.ArenaMaxX = 900f;
+            boss.ArenaGroundY = 40f;
+            boss.ResetTo(new Vector2(100f, -10f));
+            player.ResetTo(playerStart);
+            boss.Step(20000);
+            int overloads = 0;
+            roster.EnemyOverloadPulseTriggered += cue =>
+            {
+                if (cue.Cue.PhaseNumber == 2 && boss.IsInvulnerable && boss.Posture == 100f)
+                    overloads++;
+            };
+            boss.TakeHit(crossingSkill with { Damage = 25f });
+            Expect(boss.Hp == 25f && boss.Posture == 100f && boss.IsInvulnerable && overloads == 1,
+                "half health immediately reforges posture and publishes the invulnerable overload");
+            boss.Step(20749);
+            Expect(boss.TakeDamage(10f) == false && boss.Hp == 25f && player.Hp == player.MaxHp,
+                "overload rejects all incoming damage and deals no damage to the player");
+            player._PhysicsProcess(0);
+            Expect(player.Velocity.X > 0f, "overload pushes the nearby player horizontally away");
+            SetPlayerPosition(new Vector2(600f, playerStart.Y));
+            boss.Step(20750);
+            Expect(!boss.IsInvulnerable && overloads == 1, "overload ends after exactly 0.75 seconds");
+            boss.Step(20751);
+            Expect(boss.State == EnemyState.Telegraph && boss.CurrentAttack.Name == "裂地震波" &&
+                boss.CurrentAttack.TelegraphSeconds == 0.76f && boss.GlobalPosition.X == 100f,
+                "phase two opens with a readable ground shockwave windup");
+            boss.Step(21505);
+            Expect(ActiveHazards<TowerShockwave>().Length == 0, "ground shockwave waits for its windup");
+            boss.Step(21520);
+            var wave = ActiveHazards<TowerShockwave>().SingleOrDefault();
+            Expect(wave is not null, "ground shockwave spawns at the end of its windup");
+            if (wave is not null)
+            {
+                float startX = wave.GlobalPosition.X;
+                wave._PhysicsProcess(0.10);
+                float normalDistance = wave.GlobalPosition.X - startX;
+                SetAction("time_slow", true);
+                timeSlow._Process(0);
+                startX = wave.GlobalPosition.X;
+                wave._PhysicsProcess(0.10 * Engine.TimeScale);
+                Expect(timeSlow.Active && Mathf.IsEqualApprox(normalDistance, 72f) &&
+                    Mathf.IsEqualApprox(wave.GlobalPosition.X - startX, 25.2f),
+                    "ground shockwave travels at 720 px/s and slows to 35%");
+                SetAction("time_slow", false);
+                timeSlow.Reset();
+
+                SetPlayerPosition(new Vector2(310f, playerStart.Y - 96f));
+                wave._PhysicsProcess(0.20);
+                Expect(player.Hp == player.MaxHp, "96px platforms keep the player above the shockwave");
+                SetPlayerPosition(new Vector2(470f, playerStart.Y - 62f));
+                wave._PhysicsProcess(0.20);
+                Expect(player.Hp == player.MaxHp, "jump clearance keeps the player above the shockwave");
+                SetPlayerPosition(new Vector2(610f, playerStart.Y));
+                SetAction("block", true);
+                player._PhysicsProcess(0);
+                wave._PhysicsProcess(0.20);
+                SetAction("block", false);
+                Expect(player.Hp == player.MaxHp - 24f, "ground shockwave deals 24 damage through guard");
+            }
+
+            SetPlayerPosition(new Vector2(600f, playerStart.Y - 96f));
+            boss.Step(21869);
+            Expect(EnemyProjectile.CountActiveIn(stage) == 0, "air snipe waits 0.35s after the shockwave");
+            boss.Step(21870);
+            var sniperBlades = ActiveBlades();
+            Expect(sniperBlades.Length == 2 && sniperBlades.All(blade => blade.Speed > EnemyProjectile.DefaultEnemySpeed) &&
+                sniperBlades.All(blade => blade.Direction.Y < 0f), "two faster blades aim at the player's new airborne position");
+            boss.Step(22000);
+            boss.Step(22410);
+
+            SetPlayerPosition(playerStart);
+            boss.Step(22560);
+            boss.Step(23110);
+            var rings = ActiveHazards<TowerJudgmentRing>().OrderBy(ring => ring.GlobalPosition.X).ToArray();
+            var barrage = ActiveBlades().Except(sniperBlades).ToArray();
+            Expect(rings.Length == 3 && rings.All(ring => ring.Radius == 135f && ring.GlobalPosition.Y == 40f) &&
+                rings.Select(ring => ring.GlobalPosition.X).Distinct().Count() == 3 && barrage.Length == 5,
+                "three grounded rings and a physical fan volley activate together");
+            boss.Step(23300);
+            Expect(boss.State == EnemyState.Telegraph && boss.CurrentAttack.Name.Contains("突进金斩") &&
+                ActiveHazards<TowerJudgmentRing>().Length == 3,
+                "the lunge chain starts while all rings are still armed");
+
+            // Bring posture into reach of one real reflected blade, leaving every ring armed.
+            boss.TakeHit(returnedBlade);
+            boss.TakeHit(returnedBlade);
+            boss.TakeHit(returnedBlade);
+            if (barrage.Length == 5)
+            {
+                SetAction("time_slow", true);
+                timeSlow._Process(0);
+                Expect(timeSlow.Active, "time slow engages before the ring volley reflection");
+                Reflect(barrage[2], playerStart, 0.02f * (float)Engine.TimeScale, 220);
+                SetAction("time_slow", false);
+                timeSlow.Reset();
+            }
+            Expect(boss.IsPostureBroken && ActiveHazards<TowerGroundHazard>().Length == 0 &&
+                EnemyProjectile.CountActiveIn(stage) == 0, "reflection breaks posture and clears every live hazard immediately");
+
+            ulong ringsArmedAt = StartRingArray(30000);
+            SetAction("time_slow", true);
+            timeSlow._Process(0);
+            Expect(timeSlow.Active, "time slow engages during the ring fuse");
+            CheckRings(ringsArmedAt + 1499, 3);
+            CheckRings(ringsArmedAt + 1500, 2);
+            Expect(player.Hp < player.MaxHp, "the closest ring detonates into the player");
+            CheckRings(ringsArmedAt + 1849, 2);
+            CheckRings(ringsArmedAt + 1850, 1);
+            CheckRings(ringsArmedAt + 2199, 1);
+            CheckRings(ringsArmedAt + 2200, 0);
+            SetAction("time_slow", false);
+            timeSlow.Reset();
+
+            StartRingArray(40000);
+            boss.ResetTo(new Vector2(100f, -10f));
+            Expect(ActiveHazards<TowerGroundHazard>().Length == 0 && EnemyProjectile.CountActiveIn(stage) == 0,
+                "round reset cancels rings, blades and the still-travelling wave");
+
+            StartRingArray(50000);
+            boss.TakeDamage(100f);
+            Expect(boss.IsDefeated && ActiveHazards<TowerGroundHazard>().Length == 0 &&
+                EnemyProjectile.CountActiveIn(stage) == 0, "defeat cancels all outstanding hazards");
+
+            StartRingArray(60000);
+            stage.RemoveChild(boss);
+            Expect(ActiveHazards<TowerGroundHazard>().Length == 0 && EnemyProjectile.CountActiveIn(stage) == 0,
+                "retiring the boss from the tree cancels all outstanding hazards");
+            boss.Free();
             if (!failed)
-                GD.Print("[Smoke] PASS tower adjudicator phase one (combo, cleave, reflected blades, blade counter)");
+                GD.Print("[Smoke] PASS tower adjudicator (phase one, overload, shockwave, air snipe, ring array, reflected break)");
         }
         finally
         {
@@ -213,18 +343,60 @@ public static class TowerAdjudicatorSmoke
             return from.DistanceTo(blade.GlobalPosition);
         }
 
-        void Reflect(EnemyProjectile blade)
+        THazard[] ActiveHazards<THazard>() where THazard : TowerGroundHazard =>
+            stage.GetChildren().OfType<THazard>().Where(hazard => hazard.IsActive).ToArray();
+
+        EnemyProjectile[] ActiveBlades() =>
+            stage.GetChildren().OfType<EnemyProjectile>().Where(blade => !blade.IsConsumed).ToArray();
+
+        ulong StartRingArray(ulong start)
         {
-            player.ResetTo(new Vector2(600f, 17f));
+            boss.ResetTo(new Vector2(100f, -10f));
+            SetPlayerPosition(new Vector2(600f, playerStart.Y));
+            boss.Step(start);
+            boss.TakeDamage(25f);
+            boss.Step(start + 751);
+            boss.Step(start + 1520);
+            boss.Step(start + 1870);
+            boss.Step(start + 2000);
+            boss.Step(start + 2410);
+            SetPlayerPosition(playerStart);
+            boss.Step(start + 2560);
+            boss.Step(start + 3110);
+            Expect(ActiveHazards<TowerJudgmentRing>().Length == 3 && ActiveHazards<TowerShockwave>().Length == 1 &&
+                EnemyProjectile.CountActiveIn(stage) > 0, "a fresh ring array overlaps the travelling wave and blades");
+            return start + 3110;
+        }
+
+        void CheckRings(ulong at, int count)
+        {
+            boss.Step(at);
+            foreach (var ring in ActiveHazards<TowerJudgmentRing>())
+                ring._PhysicsProcess(0);
+            Expect(ActiveHazards<TowerJudgmentRing>().Length == count, "rings detonate at their real-time staggered deadlines");
+        }
+
+        void SetPlayerPosition(Vector2 position)
+        {
+            player.ResetTo(position);
+            player.ForceUpdateTransform();
+        }
+
+        void Reflect(EnemyProjectile blade, Vector2? position = null, float delta = 0.02f, int maxFlightSteps = 70)
+        {
+            Vector2 origin = blade.GlobalPosition;
+            Vector2 direction = blade.Direction;
+            SetPlayerPosition(position ?? new Vector2(600f, 17f));
             player._PhysicsProcess(0.05);
             SetAction("block", true);
             player._PhysicsProcess(0);
-            for (int i = 0; i < 70 && blade.Faction == ProjectileFaction.Enemy && !blade.IsConsumed; i++)
-                blade._PhysicsProcess(0.02f);
+            for (int i = 0; i < maxFlightSteps && blade.Faction == ProjectileFaction.Enemy && !blade.IsConsumed; i++)
+                blade._PhysicsProcess(delta);
             SetAction("block", false);
-            Expect(blade.Faction == ProjectileFaction.PlayerReflected, "perfect guard turns the blade friendly");
-            for (int i = 0; i < 40 && !blade.IsConsumed; i++)
-                blade._PhysicsProcess(0.02f);
+            Expect(blade.Faction == ProjectileFaction.PlayerReflected,
+                $"perfect guard turns the blade friendly ({origin} aiming {direction}, ended at {blade.GlobalPosition}, player at {player.GlobalPosition})");
+            for (int i = 0; i < maxFlightSteps && !blade.IsConsumed; i++)
+                blade._PhysicsProcess(delta);
         }
 
         void Expect(bool condition, string contract)

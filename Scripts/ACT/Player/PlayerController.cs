@@ -19,6 +19,8 @@ namespace ACTSpike.ACT.Player;
 /// </summary>
 public partial class PlayerController : CharacterBody2D
 {
+    private static readonly Vector2 BodySize = new(30f, 46f);
+    public Rect2 CombatBodyBounds => new(GlobalPosition - BodySize * 0.5f, BodySize);
     // --- balance (exported for tuning; windows live in CombatWindowConfig) ---
     [Export] public float MoveSpeed { get; set; } = 300f;
     [Export] public float Acceleration { get; set; } = 1800f;
@@ -90,7 +92,7 @@ public partial class PlayerController : CharacterBody2D
 
         var shape = new CollisionShape2D
         {
-            Shape = new RectangleShape2D { Size = new Vector2(30, 46) },
+            Shape = new RectangleShape2D { Size = BodySize },
             Name = "BodyShape"
         };
         AddChild(shape);
