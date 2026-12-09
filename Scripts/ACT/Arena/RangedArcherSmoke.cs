@@ -460,8 +460,6 @@ public static partial class RangedArcherSmoke
 
     private static void CheckPlayerProjectileInteractionsAndReflectKill(Node host, List<string> failures)
     {
-        // Keep the projectile sweep from contacting the live CoreLoop player.
-        var viewport = new SubViewport { World2D = new World2D() };
         var stage = new Node2D { Name = "RangedArcherInteractionStage" };
         AddStaticBox(stage, "Floor", new Rect2(0f, ProbeFloorY, 1280f, 80f));
         AddStaticBox(stage, "FarLeftWall", new Rect2(40f, ProbeFloorY - 220f, 40f, 220f));
@@ -502,8 +500,7 @@ public static partial class RangedArcherSmoke
         stage.AddChild(archer);
         stage.AddChild(shieldDummy);
         stage.AddChild(roster);
-        viewport.AddChild(stage);
-        host.AddChild(viewport);
+        host.AddChild(stage);
 
         float refundedTotal = 0f;
         int shieldDeflectCount = 0;
@@ -550,11 +547,11 @@ public static partial class RangedArcherSmoke
             windows.PerfectDodgeSeconds = 0.5f;
             hpBefore = player.Hp;
             refundedTotal = 0f;
-            var dodgeShot = SpawnDirectProjectile(stage, new Vector2(310f, player.GlobalPosition.Y), Vector2.Left, archer);
             SendAction("dodge", true);
             player._Process(0.016);
             player._PhysicsProcess(0.016);
             SendAction("dodge", false);
+            var dodgeShot = SpawnDirectProjectile(stage, player.GlobalPosition + new Vector2(50f, 0f), Vector2.Left, archer);
 
             // Step projectile across player's entire width (must pass through without consuming and without double-refunding)
             bool passedBehindPlayer = false;
@@ -652,8 +649,8 @@ public static partial class RangedArcherSmoke
         {
             SendAction("block", false);
             SendAction("dodge", false);
-            host.RemoveChild(viewport);
-            viewport.Free();
+            host.RemoveChild(stage);
+            stage.Free();
         }
     }
 
