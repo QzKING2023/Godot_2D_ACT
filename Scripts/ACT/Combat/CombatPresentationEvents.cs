@@ -3,6 +3,23 @@ using ACTSpike.ACT.Enemy;
 
 namespace ACTSpike.ACT.Combat;
 
+public enum EnemyPostureSource { FrontalSlash, DirectionalSkill, PerfectBlock, ReflectedProjectile }
+
+public readonly record struct EnemyPostureReducedCue(
+    EnemyPostureSource Source,
+    float Amount,
+    float RemainingPosture,
+    Vector2 Position);
+
+public readonly record struct EnemyPostureBreakCue(
+    bool IsBroken,
+    Vector2 Position,
+    float DurationSeconds);
+
+public readonly record struct RosterEnemyPostureReducedCue(EnemyController Enemy, EnemyPostureReducedCue Cue);
+
+public readonly record struct RosterEnemyPostureBreakCue(EnemyController Enemy, EnemyPostureBreakCue Cue);
+
 /// <summary>Read-only presentation cue emitted when the player starts an attack or directional skill.</summary>
 public readonly record struct PlayerAttackCue(
     bool IsSkill,

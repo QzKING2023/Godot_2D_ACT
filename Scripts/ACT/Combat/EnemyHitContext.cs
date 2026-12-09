@@ -20,7 +20,8 @@ public readonly record struct EnemyHitContext(
     Vector2 MotionDirection,
     bool IsDirectionalSkill = false,
     bool CrossedTargetCenterline = false,
-    bool BypassFrontalDefense = false)
+    bool BypassFrontalDefense = false,
+    bool IsReflectedProjectile = false)
 {
     public const float CenterlineEpsilon = 0.01f;
 

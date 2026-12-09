@@ -401,7 +401,8 @@ public partial class EnemyProjectile : Area2D
             MotionDirection: Direction,
             IsDirectionalSkill: false,
             CrossedTargetCenterline: false,
-            BypassFrontalDefense: true);
+            BypassFrontalDefense: true,
+            IsReflectedProjectile: true);
 
         EnemyHitOutcome outcome = enemy.TakeHit(hit);
         if (outcome != EnemyHitOutcome.Ignored || enemy.IsInvulnerable)

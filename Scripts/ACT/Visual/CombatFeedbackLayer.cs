@@ -264,6 +264,8 @@ public partial class CombatFeedbackLayer : Node2D
             _roster.EnemyShieldDeflected += OnRosterEnemyShieldDeflected;
             _roster.EnemyShieldBroken += OnRosterEnemyShieldBroken;
             _roster.EnemyOverloadPulseTriggered += OnRosterEnemyOverloadPulseTriggered;
+            _roster.EnemyPostureReduced += OnRosterEnemyPostureReduced;
+            _roster.EnemyPostureBreakChanged += OnRosterEnemyPostureBreakChanged;
             _roster.EnemyUnregistered += OnRosterEnemyUnregistered;
         }
     }
@@ -293,6 +295,8 @@ public partial class CombatFeedbackLayer : Node2D
                 _roster.EnemyShieldDeflected -= OnRosterEnemyShieldDeflected;
                 _roster.EnemyShieldBroken -= OnRosterEnemyShieldBroken;
                 _roster.EnemyOverloadPulseTriggered -= OnRosterEnemyOverloadPulseTriggered;
+                _roster.EnemyPostureReduced -= OnRosterEnemyPostureReduced;
+                _roster.EnemyPostureBreakChanged -= OnRosterEnemyPostureBreakChanged;
                 _roster.EnemyUnregistered -= OnRosterEnemyUnregistered;
             }
         }
@@ -582,6 +586,24 @@ public partial class CombatFeedbackLayer : Node2D
         SpawnRing(shieldOrigin, 8f, 76f, 0.26f, RuinGeometryPalette.PlayerShieldEdge, 3.5f);
         SpawnBurst(shieldOrigin, 18, RuinGeometryPalette.GateStoneLit, 360f, ParticleShape.Shard);
         SpawnBurst(shieldOrigin, 10, RuinGeometryPalette.PlayerBlade, 320f, ParticleShape.Spark);
+    }
+
+    private void OnRosterEnemyPostureReduced(RosterEnemyPostureReducedCue rosterCue)
+    {
+        EnemyPostureReducedCue cue = rosterCue.Cue;
+        if (cue.RemainingPosture > 0f)
+            SpawnBurst(cue.Position, 5, RuinGeometryPalette.TelegraphNormal, 225f, ParticleShape.Spark);
+    }
+
+    private void OnRosterEnemyPostureBreakChanged(RosterEnemyPostureBreakCue rosterCue)
+    {
+        EnemyPostureBreakCue cue = rosterCue.Cue;
+        if (!cue.IsBroken) return;
+
+        TriggerEnemyHitstop(rosterCue.Enemy, 0.08f);
+        TriggerShake(11f);
+        SpawnRing(cue.Position, 16f, 140f, 0.44f, RuinGeometryPalette.TelegraphNormal, 5f);
+        SpawnBurst(cue.Position, 24, RuinGeometryPalette.TelegraphNormal, 375f, ParticleShape.Shard);
     }
 
     private void OnRosterEnemyOverloadPulseTriggered(RosterEnemyOverloadPulseCue rosterCue)

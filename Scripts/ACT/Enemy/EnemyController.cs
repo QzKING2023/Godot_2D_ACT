@@ -7,7 +7,7 @@ using ACTSpike.ACT.Visual;
 
 namespace ACTSpike.ACT.Enemy;
 
-public enum EnemyState { Spawn, Idle, Chase, Telegraph, Strike, Recover, Hitstun, ShieldBroken, Dead, Victory }
+public enum EnemyState { Spawn, Idle, Chase, Telegraph, Strike, Recover, Hitstun, ShieldBroken, Dead, Victory, PostureBroken }
 
 public enum BossAttackKind
 {
@@ -72,6 +72,11 @@ public readonly record struct BossAttackDefinition(
 /// </summary>
 public partial class EnemyController : CharacterBody2D
 {
+    private const float FullPosture = 100f;
+    private const ulong PostureRechargeDelayMsec = 4000;
+    private const float PostureRechargePerMsec = 12f / 1000f;
+    private const ulong PostureBreakDurationMsec = 2200;
+
     [Export] public float MaxHp { get; set; } = 6f;
     [Export] public float ChaseSpeed { get; set; } = 90f;
     [Export] public float Gravity { get; set; } = 1200f;
@@ -88,6 +93,12 @@ public partial class EnemyController : CharacterBody2D
     public BossAttackKind CurrentAttackKind => CurrentAttack.Kind;
     public bool IsDefeated => State is EnemyState.Dead or EnemyState.Victory;
     public bool IsShieldBroken => State == EnemyState.ShieldBroken;
+    public virtual bool HasPosture => false;
+    public float MaxPosture => HasPosture ? FullPosture : 0f;
+    public float Posture { get; private set; }
+    public float PostureRatio => HasPosture ? Posture / MaxPosture : 0f;
+    public bool IsPostureBroken => State == EnemyState.PostureBroken;
+    public float IncomingDamageMultiplier => IsPostureBroken ? 2f : 1f;
     public bool ShowsOverheadHealthBar => !IsBoss && !IsDefeated;
     public virtual AttackTokenPool AttackTokenPoolKind => AttackTokenPool.Melee;
     public virtual bool UsesEncounterAttackToken => !IsBoss;
@@ -105,13 +116,16 @@ public partial class EnemyController : CharacterBody2D
     public event Action<EnemyShieldBrokenCue>? ShieldBroken;
     public event Action<EnemyProjectileFiredCue>? ProjectileFired;
     public event Action<EnemyOverloadPulseCue>? OverloadPulseTriggered;
+    public event Action<EnemyPostureReducedCue>? PostureReduced;
+    public event Action<EnemyPostureBreakCue>? PostureBreakChanged;
 
     public virtual bool IsInvulnerable => false;
     public virtual bool HasFrontalDefense => false;
-    public bool IsFrontalDefenseActive => HasFrontalDefense && !IsShieldBroken && !IsDefeated;
+    public bool IsFrontalDefenseActive => HasFrontalDefense && !IsShieldBroken && !IsPostureBroken && !IsDefeated;
     public virtual bool IsFacingLocked =>
         State is EnemyState.Telegraph or EnemyState.Strike or EnemyState.Recover
-            or EnemyState.Hitstun or EnemyState.ShieldBroken or EnemyState.Dead or EnemyState.Victory;
+            or EnemyState.Hitstun or EnemyState.ShieldBroken or EnemyState.PostureBroken
+            or EnemyState.Dead or EnemyState.Victory;
 
     private PlayerController? _player;
     private TimeSlowManager? _timeSlow;
@@ -124,10 +138,13 @@ public partial class EnemyController : CharacterBody2D
     private float _telegraphStartedAt;
     private float _nextAttackAllowedAt;
     private bool _strikeResolved;
+    private ulong _postureRechargeFrom;
+    private ulong _postureBreakEndsAt;
 
     protected PlayerController? TargetPlayer => _player;
     protected TimeSlowManager? BoundTimeSlow => _timeSlow;
     protected float Now => Time.GetTicksMsec() / 1000f;
+    protected virtual ulong PostureNowMsec => Time.GetTicksMsec();
     protected bool CanStartAttack => Now >= _nextAttackAllowedAt;
     protected virtual Vector2 BodySize => new(52f, 100f);
     protected virtual bool AllowContinuousStrikeResolution => false;
@@ -173,6 +190,7 @@ public partial class EnemyController : CharacterBody2D
         _strikeResolved = false;
         _nextAttackAllowedAt = Now + Windows.EnemyInitialDelaySeconds;
         _stateEndsAt = Now + Windows.BossSpawnSeconds;
+        ResetPosture();
         OnReset();
         SetState(EnemyState.Spawn, "spawn");
         UpdateFacing();
@@ -206,6 +224,16 @@ public partial class EnemyController : CharacterBody2D
         var dt = (float)delta;
         if (!IsOnFloor()) Velocity = Velocity with { Y = Velocity.Y + Gravity * dt };
         UpdateFacing();
+
+        if (HasPosture)
+            UpdatePosture();
+
+        if (IsPostureBroken)
+        {
+            Velocity = Velocity with { X = 0f };
+            if (IsInsideTree()) MoveAndSlide();
+            return;
+        }
 
         if (ProcessCustomPhysicsState(dt))
         {
@@ -427,15 +455,22 @@ public partial class EnemyController : CharacterBody2D
     protected virtual void OnStrikeResolved(AttackResolution resolution)
     {
         if (resolution.EnemyStaggered)
+        {
+            ApplyPerfectBlockPosture();
+            if (IsPostureBroken) return;
             EnterHitstun("staggered by perfect block");
+        }
     }
 
     /// <summary>
     /// Resolves an incoming directional strike against this enemy, supporting frontal shield
     /// deflection and directional skill centerline back-piercing.
     /// </summary>
-    public EnemyHitOutcome TakeHit(in EnemyHitContext hit)
+    public EnemyHitOutcome TakeHit(in EnemyHitContext hit) => TakeHit(hit, out _);
+
+    public EnemyHitOutcome TakeHit(in EnemyHitContext hit, out float resolvedDamage)
     {
+        resolvedDamage = 0f;
         if (State == EnemyState.Spawn)
         {
             GD.Print("[Enemy] damage ignored during spawn");
@@ -449,28 +484,40 @@ public partial class EnemyController : CharacterBody2D
             return EnemyHitOutcome.Ignored;
         }
 
-        if (ShouldDeflectHit(hit))
+        if (!IsPostureBroken && ShouldDeflectHit(hit))
         {
             GD.Print($"[Enemy] frontal shield deflected {(hit.IsDirectionalSkill ? "skill" : "attack")} ({hit.Damage:0})");
             ShieldDeflected?.Invoke(new EnemyShieldDeflectedCue(hit, GlobalPosition, Facing));
             return EnemyHitOutcome.Deflected;
         }
 
-        Hp -= hit.Damage;
+        resolvedDamage = hit.IsReflectedProjectile ? hit.Damage : hit.Damage * IncomingDamageMultiplier;
+        Hp -= resolvedDamage;
         if (Hp <= 0)
         {
             Hp = 0;
             ReleaseAttackToken();
             _stateEndsAt = Now + Windows.VictoryDelaySeconds;
             SetState(EnemyState.Dead, "destroyed");
-            Damaged?.Invoke(new EnemyDamagedCue(hit.Damage, Hp, MaxHp, Defeated: true, GlobalPosition));
+            Damaged?.Invoke(new EnemyDamagedCue(resolvedDamage, Hp, MaxHp, Defeated: true, GlobalPosition));
             OnDamagedPostApply(defeated: true);
             return EnemyHitOutcome.Damaged;
         }
 
-        if (State != EnemyState.ShieldBroken && ShouldEnterHitstunOnDamage())
-            EnterHitstun($"took {hit.Damage:0} damage");
-        Damaged?.Invoke(new EnemyDamagedCue(hit.Damage, Hp, MaxHp, Defeated: false, GlobalPosition));
+        if (HasPosture && resolvedDamage > 0f && !IsPostureBroken)
+        {
+            _postureRechargeFrom = PostureNowMsec + PostureRechargeDelayMsec;
+            if (hit.IsReflectedProjectile)
+                ReducePosture(28f, EnemyPostureSource.ReflectedProjectile);
+            else if (hit.IsDirectionalSkill)
+                ReducePosture(16f, EnemyPostureSource.DirectionalSkill);
+            else if (hit.IsFrontalStrike(GlobalPosition, Facing))
+                ReducePosture(6f, EnemyPostureSource.FrontalSlash);
+        }
+
+        if (!IsShieldBroken && !IsPostureBroken && ShouldEnterHitstunOnDamage())
+            EnterHitstun($"took {resolvedDamage:0} damage");
+        Damaged?.Invoke(new EnemyDamagedCue(resolvedDamage, Hp, MaxHp, Defeated: false, GlobalPosition));
         OnDamagedPostApply(defeated: false);
         return EnemyHitOutcome.Damaged;
     }
@@ -490,7 +537,7 @@ public partial class EnemyController : CharacterBody2D
     /// <summary>Enters「破盾失衡」(shield-broken stagger), dropping frontal defense and releasing any held attack token.</summary>
     public void EnterShieldBreak(float durationSeconds, string reason = "shield broken")
     {
-        if (IsDefeated) return;
+        if (IsDefeated || IsPostureBroken) return;
         float clampedDuration = Mathf.Max(0f, durationSeconds);
         bool wasShieldBroken = State == EnemyState.ShieldBroken;
         ReleaseAttackToken();
@@ -504,6 +551,7 @@ public partial class EnemyController : CharacterBody2D
 
     protected void EnterHitstun(string reason, float durationSeconds)
     {
+        if (IsPostureBroken) return;
         ReleaseAttackToken();
         _stateEndsAt = Now + Mathf.Max(0f, durationSeconds);
         SetState(EnemyState.Hitstun, reason);
@@ -514,6 +562,66 @@ public partial class EnemyController : CharacterBody2D
     protected void EmitOverloadPulseTriggered(EnemyOverloadPulseCue cue) => OverloadPulseTriggered?.Invoke(cue);
 
     protected virtual void OnReset() { }
+
+    protected void ApplyPerfectBlockPosture(float amount = 30f)
+        => ReducePosture(amount, EnemyPostureSource.PerfectBlock);
+
+    protected virtual void OnPostureBroken() { }
+
+    protected void ReforgePosture()
+    {
+        ResetPosture();
+        if (IsPostureBroken)
+            SetState(EnemyState.Idle, "posture reforged");
+    }
+
+    private void ResetPosture()
+    {
+        Posture = MaxPosture;
+        _postureRechargeFrom = 0;
+        _postureBreakEndsAt = 0;
+    }
+
+    private void ReducePosture(float amount, EnemyPostureSource source)
+    {
+        if (!HasPosture || IsDefeated || IsPostureBroken || State == EnemyState.Spawn || amount <= 0f)
+            return;
+
+        ulong now = PostureNowMsec;
+        float loss = Mathf.Min(Posture, amount);
+        Posture -= loss;
+        _postureRechargeFrom = now + PostureRechargeDelayMsec;
+        bool depleted = Posture == 0f;
+        if (depleted)
+        {
+            ClearPendingAttack();
+            _hasCurrentAttack = false;
+            _strikeResolved = true;
+            Velocity = Velocity with { X = 0f };
+            _postureBreakEndsAt = now + PostureBreakDurationMsec;
+            SetState(EnemyState.PostureBroken, "posture broken");
+            OnPostureBroken();
+        }
+        PostureReduced?.Invoke(new EnemyPostureReducedCue(source, loss, Posture, GlobalPosition));
+        if (depleted && IsPostureBroken)
+            PostureBreakChanged?.Invoke(new EnemyPostureBreakCue(true, GlobalPosition, PostureBreakDurationMsec / 1000f));
+    }
+
+    private void UpdatePosture()
+    {
+        ulong now = PostureNowMsec;
+        if (IsPostureBroken)
+        {
+            if (now >= _postureBreakEndsAt)
+                ReforgePosture();
+            return;
+        }
+        if (State == EnemyState.Spawn || IsDefeated || Posture >= MaxPosture || now <= _postureRechargeFrom)
+            return;
+
+        Posture = Mathf.Min(MaxPosture, Posture + (now - _postureRechargeFrom) * PostureRechargePerMsec);
+        _postureRechargeFrom = now;
+    }
 
     public void ResetTo(Vector2 position)
     {
@@ -526,6 +634,7 @@ public partial class EnemyController : CharacterBody2D
         _nextAttackAllowedAt = Now + Windows.EnemyInitialDelaySeconds;
         _stateEndsAt = Now + Windows.BossSpawnSeconds;
         _strikeResolved = false;
+        ResetPosture();
         OnReset();
         SetState(EnemyState.Spawn, "round reset");
         UpdateFacing();
@@ -537,9 +646,12 @@ public partial class EnemyController : CharacterBody2D
     protected void SetState(EnemyState next, string reason)
     {
         if (State == next) return;
+        bool endingPostureBreak = IsPostureBroken;
         GD.Print($"[Enemy] {State} -> {next} ({reason})");
         State = next;
         if (next is not (EnemyState.Telegraph or EnemyState.Strike))
             ReleaseAttackToken();
+        if (endingPostureBreak)
+            PostureBreakChanged?.Invoke(new EnemyPostureBreakCue(false, GlobalPosition, 0f));
     }
 }

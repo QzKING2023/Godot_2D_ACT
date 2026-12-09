@@ -524,11 +524,11 @@ public partial class PlayerController : CharacterBody2D
 
     private void DispatchHitToEnemy(EnemyController enemy, in EnemyHitContext hit)
     {
-        EnemyHitOutcome outcome = enemy.TakeHit(hit);
+        EnemyHitOutcome outcome = enemy.TakeHit(hit, out float resolvedDamage);
         if (outcome == EnemyHitOutcome.Damaged)
         {
-            AttackLanded?.Invoke(new PlayerHitCue(hit.IsDirectionalSkill, hit.Damage, enemy.GlobalPosition));
-            EmitFeedback($"{(hit.IsDirectionalSkill ? "Skill" : "Attack")} hit enemy (-{hit.Damage:0})");
+            AttackLanded?.Invoke(new PlayerHitCue(hit.IsDirectionalSkill, resolvedDamage, enemy.GlobalPosition));
+            EmitFeedback($"{(hit.IsDirectionalSkill ? "Skill" : "Attack")} hit enemy (-{resolvedDamage:0})");
         }
         else if (outcome == EnemyHitOutcome.Deflected)
         {

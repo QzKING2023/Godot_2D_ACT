@@ -21,6 +21,7 @@ public partial class CombatHud : Control
     private const float BarSkew = 8f;
     private const float BossBarWidth = 540f;
     private const float BossBarHeight = 12f;
+    private const float BossPostureBarHeight = 7f;
     private const float BossBarBottomMargin = 56f;
 
     private static readonly Rect2 HpBarRect = new(TopBarX, 24f, 230f, 14f);
@@ -41,6 +42,7 @@ public partial class CombatHud : Control
     private int _eventBannerFontSize = 24;
     private float _eventBannerExpiresAt = -1f;
     private float _eventBannerFadeDuration = 0.35f;
+    private EnemyController? _postureBannerBoss;
 
     public PlayerController Player
     {
@@ -90,6 +92,7 @@ public partial class CombatHud : Control
     }
 
     public bool IsBossHealthBarVisible => ActiveBoss is { IsDefeated: false };
+    public bool IsBossPostureBarVisible => ActiveBoss is { IsDefeated: false, HasPosture: true };
 
     public string ActiveBossDisplayName
     {
@@ -172,6 +175,8 @@ public partial class CombatHud : Control
         if (_enemyRoster is null || !GodotObject.IsInstanceValid(_enemyRoster) || ReferenceEquals(_subscribedRoster, _enemyRoster))
             return;
         _enemyRoster.EnemyOverloadPulseTriggered += OnRosterEnemyOverloadPulseTriggered;
+        _enemyRoster.EnemyPostureReduced += OnRosterEnemyPostureReduced;
+        _enemyRoster.EnemyPostureBreakChanged += OnRosterEnemyPostureBreakChanged;
         _subscribedRoster = _enemyRoster;
     }
 
@@ -179,7 +184,12 @@ public partial class CombatHud : Control
     {
         if (_subscribedRoster is null) return;
         if (GodotObject.IsInstanceValid(_subscribedRoster))
+        {
             _subscribedRoster.EnemyOverloadPulseTriggered -= OnRosterEnemyOverloadPulseTriggered;
+            _subscribedRoster.EnemyPostureReduced -= OnRosterEnemyPostureReduced;
+            _subscribedRoster.EnemyPostureBreakChanged -= OnRosterEnemyPostureBreakChanged;
+        }
+        ClearPostureBanner();
         _subscribedRoster = null;
     }
 
@@ -188,8 +198,38 @@ public partial class CombatHud : Control
         ShowEventBanner("遗迹守卫 · 过载二阶段", RuinGeometryPalette.HudBossOverloadBanner, 1.8f, 26);
     }
 
+    private void OnRosterEnemyPostureReduced(RosterEnemyPostureReducedCue cue)
+    {
+        if (ReferenceEquals(cue.Enemy, ActiveBoss))
+            QueueRedraw();
+    }
+
+    private void OnRosterEnemyPostureBreakChanged(RosterEnemyPostureBreakCue cue)
+    {
+        if (!cue.Cue.IsBroken)
+        {
+            if (ReferenceEquals(cue.Enemy, _postureBannerBoss))
+                ClearPostureBanner();
+            return;
+        }
+        if (!ReferenceEquals(cue.Enemy, ActiveBoss))
+            return;
+
+        _postureBannerBoss = cue.Enemy;
+        ShowEventBanner("破防 · 架势崩解", RuinGeometryPalette.TelegraphNormal, cue.Cue.DurationSeconds, 26);
+    }
+
+    private void ClearPostureBanner()
+    {
+        if (_postureBannerBoss is null) return;
+        _postureBannerBoss = null;
+        _eventBannerExpiresAt = -1f;
+    }
+
     private void OnPlayerDefenseResolved(PlayerDefenseCue cue)
     {
+        if (ReferenceEquals(_postureBannerBoss, ActiveBoss) && ActiveBoss is { IsPostureBroken: true })
+            return;
         if (cue.Result == DefenseResult.PerfectBlocked)
         {
             string label = cue.ProjectileReflected ? "完美格挡 · 弹丸弹反" : "完美格挡 · 震慑破势";
@@ -280,6 +320,12 @@ public partial class CombatHud : Control
         if (fraction > 0f)
             DrawRect(new Rect2(bx, by, BossBarWidth * fraction, BossBarHeight), RuinGeometryPalette.HudBossHp);
         DrawRect(bgRect, RuinGeometryPalette.PlatformTopLit with { A = 0.65f }, filled: false, width: 1.5f);
+        if (IsBossPostureBarVisible)
+        {
+            var postureRect = new Rect2(bx, bgRect.End.Y + 2f, BossBarWidth, BossPostureBarHeight);
+            GeometricDraw.AngledBar(this, postureRect, boss.PostureRatio, RuinGeometryPalette.HudPanelDark,
+                RuinGeometryPalette.TelegraphNormal, BarSkew);
+        }
     }
 
     private void DrawCombatEventBanner(Font font)

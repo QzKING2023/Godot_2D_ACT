@@ -266,6 +266,8 @@ public partial class CombatAudioController : Node
             _roster.EnemyShieldDeflected += OnRosterShieldDeflected;
             _roster.EnemyProjectileFired += OnRosterProjectileFired;
             _roster.EnemyOverloadPulseTriggered += OnRosterOverloadPulseTriggered;
+            _roster.EnemyPostureReduced += OnRosterPostureReduced;
+            _roster.EnemyPostureBreakChanged += OnRosterPostureBreakChanged;
         }
         _timeSlow.ActiveChanged += OnTimeSlowActiveChanged;
 
@@ -289,6 +291,8 @@ public partial class CombatAudioController : Node
             _roster.EnemyShieldDeflected -= OnRosterShieldDeflected;
             _roster.EnemyProjectileFired -= OnRosterProjectileFired;
             _roster.EnemyOverloadPulseTriggered -= OnRosterOverloadPulseTriggered;
+            _roster.EnemyPostureReduced -= OnRosterPostureReduced;
+            _roster.EnemyPostureBreakChanged -= OnRosterPostureBreakChanged;
         }
         if (_timeSlow is not null && GodotObject.IsInstanceValid(_timeSlow))
             _timeSlow.ActiveChanged -= OnTimeSlowActiveChanged;
@@ -322,6 +326,18 @@ public partial class CombatAudioController : Node
 
     private void OnRosterOverloadPulseTriggered(RosterEnemyOverloadPulseCue rosterCue)
         => Play(CombatSfxId.BossOverloadPulse);
+
+    private void OnRosterPostureReduced(RosterEnemyPostureReducedCue rosterCue)
+    {
+        if (rosterCue.Cue.Source == EnemyPostureSource.PerfectBlock && rosterCue.Cue.RemainingPosture > 0f)
+            Play(CombatSfxId.ShieldDeflect);
+    }
+
+    private void OnRosterPostureBreakChanged(RosterEnemyPostureBreakCue rosterCue)
+    {
+        if (rosterCue.Cue.IsBroken)
+            Play(CombatSfxId.BossOverloadPulse);
+    }
 
     private void OnTimeSlowActiveChanged(bool active)
         => Play(MapTimeSlowCue(active));

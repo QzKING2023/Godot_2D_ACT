@@ -21,6 +21,8 @@ public partial class StageEnemyRoster : Node
         public required Action<EnemyShieldBrokenCue> OnShieldBroken { get; init; }
         public required Action<EnemyProjectileFiredCue> OnProjectileFired { get; init; }
         public required Action<EnemyOverloadPulseCue> OnOverloadPulseTriggered { get; init; }
+        public required Action<EnemyPostureReducedCue> OnPostureReduced { get; init; }
+        public required Action<EnemyPostureBreakCue> OnPostureBreakChanged { get; init; }
         public required Action OnTreeExiting { get; init; }
     }
 
@@ -59,6 +61,8 @@ public partial class StageEnemyRoster : Node
     public event Action<RosterEnemyShieldBrokenCue>? EnemyShieldBroken;
     public event Action<RosterEnemyProjectileFiredCue>? EnemyProjectileFired;
     public event Action<RosterEnemyOverloadPulseCue>? EnemyOverloadPulseTriggered;
+    public event Action<RosterEnemyPostureReducedCue>? EnemyPostureReduced;
+    public event Action<RosterEnemyPostureBreakCue>? EnemyPostureBreakChanged;
 
     /// <summary>Lifecycle event fired when an enemy leaves the roster (manual unregister, TreeExiting, or Clear).</summary>
     public event Action<EnemyController>? EnemyUnregistered;
@@ -96,6 +100,8 @@ public partial class StageEnemyRoster : Node
             OnShieldBroken = cue => EnemyShieldBroken?.Invoke(new RosterEnemyShieldBrokenCue(enemy, cue)),
             OnProjectileFired = cue => EnemyProjectileFired?.Invoke(new RosterEnemyProjectileFiredCue(enemy, cue)),
             OnOverloadPulseTriggered = cue => EnemyOverloadPulseTriggered?.Invoke(new RosterEnemyOverloadPulseCue(enemy, cue)),
+            OnPostureReduced = cue => EnemyPostureReduced?.Invoke(new RosterEnemyPostureReducedCue(enemy, cue)),
+            OnPostureBreakChanged = cue => EnemyPostureBreakChanged?.Invoke(new RosterEnemyPostureBreakCue(enemy, cue)),
             OnTreeExiting = () => Unregister(enemy)
         };
 
@@ -106,6 +112,8 @@ public partial class StageEnemyRoster : Node
         enemy.ShieldBroken += binding.OnShieldBroken;
         enemy.ProjectileFired += binding.OnProjectileFired;
         enemy.OverloadPulseTriggered += binding.OnOverloadPulseTriggered;
+        enemy.PostureReduced += binding.OnPostureReduced;
+        enemy.PostureBreakChanged += binding.OnPostureBreakChanged;
         enemy.TreeExiting += binding.OnTreeExiting;
 
         if (_timeSlow is not null)
@@ -143,6 +151,8 @@ public partial class StageEnemyRoster : Node
         enemy.ShieldBroken -= binding.OnShieldBroken;
         enemy.ProjectileFired -= binding.OnProjectileFired;
         enemy.OverloadPulseTriggered -= binding.OnOverloadPulseTriggered;
+        enemy.PostureReduced -= binding.OnPostureReduced;
+        enemy.PostureBreakChanged -= binding.OnPostureBreakChanged;
         AttackCoordinator.Release(enemy);
         if (GodotObject.IsInstanceValid(enemy))
         {
