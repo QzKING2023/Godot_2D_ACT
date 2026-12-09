@@ -88,14 +88,14 @@ public partial class VictoryScreen : Node2D
             "垂直切片通关", HorizontalAlignment.Center, 560f, 22, RuinGeometryPalette.HudBossTitle);
 
         GeometricMenuPanel.DrawShadowedText(canvas, font, new Vector2(340f, 263f),
-            "遗迹守卫已击破", HorizontalAlignment.Center, 596f, 48,
+            "高塔裁决者已击破", HorizontalAlignment.Center, 596f, 48,
             RuinGeometryPalette.GateUnlocked, RuinGeometryPalette.PlatformShadow, new Vector2(2f, 3f));
 
         GeometricMenuPanel.DrawAccentRule(canvas, new Rect2(465f, 300f, 350f, 3f),
             110f, 130f, RuinGeometryPalette.PlatformTopLit, RuinGeometryPalette.GateUnlocked);
 
         canvas.DrawString(font, new Vector2(360f, 344f),
-            "荒原高塔前的试炼已告一段落",
+            "荒原巨构与高塔王座厅的试炼全部完成",
             HorizontalAlignment.Center, 560f, 17, RuinGeometryPalette.HudTextLight with { A = 0.9f });
 
         canvas.DrawString(font, new Vector2(340f, 540f),
@@ -103,7 +103,7 @@ public partial class VictoryScreen : Node2D
             HorizontalAlignment.Center, 580f, 13, RuinGeometryPalette.HudTextLight with { A = 0.72f });
     }
 
-    private void RematchBoss() => _menuPanel.TransitionTo(this, "res://Scenes/CoreLoop.tscn");
+    private void RematchBoss() => _menuPanel.TransitionTo(this, "res://Scenes/TowerThroneRoom.tscn");
 
     private void ReturnToTitle() => _menuPanel.TransitionTo(this, "res://Scenes/Title.tscn");
 }

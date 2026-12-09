@@ -1,6 +1,5 @@
 using ACTSpike.ACT.Combat;
 using ACTSpike.ACT.Config;
-using ACTSpike.ACT.Core;
 using ACTSpike.ACT.Enemy;
 using ACTSpike.ACT.HUD;
 using ACTSpike.ACT.Player;
@@ -57,8 +56,6 @@ public partial class TowerThroneRoom : Node2D
             TimeSlow = _timeSlow.Config
         };
         AddChild(_player);
-        if (GetNodeOrNull<RunSession>("/root/RunSession") is { HasPlayerState: true } session)
-            _player.RestoreHp(session.PlayerHp);
 
         _roster = StageRuntimeWiring.AttachEnemyRoster(this, _timeSlow);
         var camera = new Camera2D { Position = new Vector2(640f, 360f) };

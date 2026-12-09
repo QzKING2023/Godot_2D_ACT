@@ -33,7 +33,8 @@ public partial class TitleScreen : Node2D
 
         _menu = new GeometricMenuController(
             new GeometricMenuController.Option("从教学开始", StartTutorial),
-            new GeometricMenuController.Option("直接挑战 Boss", StartBossDirect),
+            new GeometricMenuController.Option("挑战遗迹守卫", StartGuardianDirect),
+            new GeometricMenuController.Option("直面高塔裁决者", StartAdjudicatorDirect),
             new GeometricMenuController.Option("退出", QuitGame));
 
         if (OS.GetEnvironment("ACT_SMOKE") == "1" && GetParent() == GetTree().Root)
@@ -100,7 +101,9 @@ public partial class TitleScreen : Node2D
 
     private void StartTutorial() => TransitionTo("res://Scenes/Tutorial/Movement.tscn");
 
-    private void StartBossDirect() => TransitionTo("res://Scenes/CoreLoop.tscn");
+    private void StartGuardianDirect() => TransitionTo("res://Scenes/CoreLoop.tscn");
+
+    private void StartAdjudicatorDirect() => TransitionTo("res://Scenes/TowerThroneRoom.tscn");
 
     private void QuitGame()
     {

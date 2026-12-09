@@ -1,0 +1,243 @@
+using System;
+using System.Threading.Tasks;
+using ACTSpike.ACT.Combat;
+using ACTSpike.ACT.Core;
+using ACTSpike.ACT.Enemy;
+using ACTSpike.ACT.HUD;
+using ACTSpike.ACT.Player;
+using ACTSpike.ACT.Visual;
+using Godot;
+
+namespace ACTSpike.ACT.Arena;
+
+/// <summary>Exercises the terminal routes through real SceneTree transitions after the CoreLoop smoke.</summary>
+public static class TerminalFlowSmoke
+{
+    public static async Task Run(SceneTree tree)
+    {
+        string smokeSetting = OS.GetEnvironment("ACT_SMOKE");
+        try
+        {
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            // The startup redirect and guardian smoke have already run. Exercise normal menu routing.
+            OS.SetEnvironment("ACT_SMOKE", "0");
+            await CheckRoutes(tree);
+            GD.Print("[Smoke] PASS terminal flow (dual-boss exits, clean checkpoints, pause, R, title and rematch routes)");
+            tree.Quit(0);
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[Smoke] FAIL terminal flow: {ex.Message}");
+            tree.Quit(1);
+        }
+        finally
+        {
+            OS.SetEnvironment("ACT_SMOKE", smokeSetting);
+        }
+    }
+
+    private static async Task CheckRoutes(SceneTree tree)
+    {
+        var guardianArena = (TestArena)tree.CurrentScene;
+        var session = tree.Root.GetNode<RunSession>("RunSession");
+        var (player, timeSlow) = GetResources(guardianArena);
+        var guardian = guardianArena.GetNode<RuinGuardianBoss>("Boss");
+        await WaitUntil(tree, () => guardian.State != EnemyState.Spawn, "guardian to spawn");
+
+        player.Position = new Vector2(1650f, 537f);
+        await WaitUntil(tree, () => guardianArena.GetNode<RuinEnvironmentLayer>("RuinEnvironment")
+            .GetGateState("BossBoundary") == RuinGateState.Locked, "guardian trial to start");
+        Require(guardian.TakeDamage(guardian.MaxHp + 1f) && guardian.IsDefeated, "guardian must be defeated");
+        player.RestoreHp(35f);
+        player.Windows.PerfectGuardSeconds = -0.1f;
+        SetAction("block", true);
+        await WaitUntil(tree, () => player.State == PlayerState.Block, "guardian-exit guard setup");
+        player.TryReceiveEnemyAttack(15f, BossAttackKind.Normal, out _);
+        SetAction("block", false);
+        SetAction("time_slow", true);
+        await WaitUntil(tree, () => timeSlow.Active && timeSlow.Resource < timeSlow.Config.MaxResource,
+            "guardian-exit time resource depletion");
+        Require(player.Hp < player.MaxHp && player.Guard < player.MaxGuard, "guardian exit must start with depleted HP and guard");
+        session.SavePlayerHp(player.Hp);
+        player.Position = new Vector2(2280f, 537f);
+        var tower = await Next<TowerThroneRoom>(tree, guardianArena);
+        SetAction("time_slow", false);
+        CheckFreshAttempt(tree, tower, session);
+
+        var boss = await WakeTower(tree, tower);
+        (player, timeSlow) = GetResources(tower);
+        SetAction("time_slow", true);
+        await WaitUntil(tree, () => timeSlow.Active, "Tower time slow activation");
+        SendKey(Key.Escape, true);
+        await WaitUntil(tree, () => tree.Paused, "Tower pause via Escape");
+        SendKey(Key.Escape, false);
+        Require(Engine.TimeScale == 1.0 && !timeSlow.Active, "Tower pause must release time slow");
+        SetAction("time_slow", false);
+        var pause = tower.GetNode<PauseMenuOverlay>("PauseMenuLayer");
+        SendButton(JoyButton.B);
+        await WaitUntil(tree, () => !tree.Paused && !pause.Visible, "Tower resume via controller");
+
+        // Crossed skill hits exercise the live boss's public posture contract without waiting through the duel.
+        Vector2 rear = boss.GlobalPosition - new Vector2(boss.Facing * 48f, 0f);
+        for (int i = 0; i < 7; i++)
+            boss.TakeHit(new EnemyHitContext(1f, rear, new Vector2(boss.Facing, 0f),
+                IsDirectionalSkill: true, CrossedTargetCenterline: true));
+        Require(boss.IsPostureBroken, "Tower R reset must start during a live posture break");
+        player.RestoreHp(35f);
+        session.SavePlayerHp(player.Hp);
+        timeSlow.AddResource(-50f);
+        var beforeReset = tower;
+        SendKey(Key.R, true);
+        tower = await Next<TowerThroneRoom>(tree, beforeReset);
+        SendKey(Key.R, false);
+        Require(!GodotObject.IsInstanceValid(boss), "Tower R reset must free the broken boss");
+        CheckFreshAttempt(tree, tower, session);
+        boss = await WakeTower(tree, tower);
+        Require(boss.Posture == boss.MaxPosture && boss.Hp == boss.MaxHp && boss.Phase == 1,
+            "Tower R reset must restore phase one and full boss resources");
+
+        // Let an actual volley and phase-two shockwave spawn before testing exit cleanup.
+        await WaitUntil(tree, () => tree.GetNodeCountInGroup(EnemyProjectile.GroupName) > 0, "Tower blade volley");
+        Require(boss.TakeDamage(30f) && boss.Phase == 2, "Tower overload must start before hazard setup");
+        await WaitUntil(tree, () => boss.IsLaunchingGroundShockwave, "Tower ground shockwave");
+        TowerGroundHazard? hazard = null;
+        foreach (Node child in tower.GetChildren())
+            if (child is TowerGroundHazard { IsActive: true } active)
+                hazard = active;
+        Require(hazard is not null, "Tower exit must be tested after an actual spatial hazard spawns");
+        SetAction("time_slow", true);
+        await WaitUntil(tree, () => GetResources(tower).TimeSlow.Active, "Tower exit time slow activation");
+        Require(boss.TakeDamage(boss.MaxHp + 1f) && boss.IsDefeated, "Tower boss must be defeated");
+        GetResources(tower).Player.Position = new Vector2(1260f, 535f);
+        var victory = await Next<VictoryScreen>(tree, tower);
+        SetAction("time_slow", false);
+        Require(!GodotObject.IsInstanceValid(hazard) && tree.GetNodeCountInGroup(EnemyProjectile.GroupName) == 0 &&
+            Engine.TimeScale == 1.0 && !tree.Paused, "Tower exit must remove hazards and release time slow");
+
+        session.SavePlayerHp(35f);
+        SendKey(Key.R, true);
+        tower = await Next<TowerThroneRoom>(tree, victory);
+        SendKey(Key.R, false);
+        CheckFreshAttempt(tree, tower, session);
+
+        // Exercise the displayed button separately from the keyboard shortcut.
+        Require(tree.ChangeSceneToFile("res://Scenes/Victory.tscn") == Error.Ok, "Victory fixture must load");
+        victory = await Next<VictoryScreen>(tree, tower);
+        session.SavePlayerHp(35f);
+        SendButton(JoyButton.A);
+        tower = await Next<TowerThroneRoom>(tree, victory);
+        CheckFreshAttempt(tree, tower, session);
+
+        var title = await ReturnToTitle(tree, tower);
+        SendKey(Key.Enter);
+        var tutorial = await Next<TutorialStage>(tree, title);
+        Require(tutorial.SceneFilePath == "res://Scenes/Tutorial/Movement.tscn", "Title must start the movement tutorial");
+
+        title = await ReturnToTitle(tree, tutorial);
+        session.SavePlayerHp(35f);
+        SendKey(Key.Down);
+        SendKey(Key.Enter);
+        guardianArena = await Next<TestArena>(tree, title);
+        RequireFullResources(tree, guardianArena, session);
+
+        title = await ReturnToTitle(tree, guardianArena);
+        session.SavePlayerHp(35f);
+        var click = new Vector2(220f, 460f);
+        tree.Root.PushInput(new InputEventMouseMotion { Position = click, GlobalPosition = click }, inLocalCoords: true);
+        tree.Root.PushInput(new InputEventMouseButton
+        {
+            ButtonIndex = MouseButton.Left, Pressed = true, Position = click, GlobalPosition = click
+        }, inLocalCoords: true);
+        tower = await Next<TowerThroneRoom>(tree, title);
+        CheckFreshAttempt(tree, tower, session);
+    }
+
+    private static async Task<TitleScreen> ReturnToTitle(SceneTree tree, Node stage)
+    {
+        var pause = stage.GetNode<PauseMenuOverlay>("PauseMenuLayer");
+        pause.Open();
+        await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        SendButton(JoyButton.DpadUp);
+        SendButton(JoyButton.A);
+        return await Next<TitleScreen>(tree, stage);
+    }
+
+    private static async Task<TowerAdjudicatorBoss> WakeTower(SceneTree tree, TowerThroneRoom tower)
+    {
+        GetResources(tower).Player.Position = new Vector2(90f, 537f);
+        var roster = tower.GetNode<StageEnemyRoster>("EnemyRoster");
+        await WaitUntil(tree, () => roster.PrimaryBoss is TowerAdjudicatorBoss { State: not EnemyState.Spawn },
+            "Tower boss to wake past its entrance");
+        return (TowerAdjudicatorBoss)roster.PrimaryBoss!;
+    }
+
+    private static void CheckFreshAttempt(SceneTree tree, TowerThroneRoom tower, RunSession session)
+    {
+        RequireFullResources(tree, tower, session);
+        Require(tower.GetNode<StageEnemyRoster>("EnemyRoster").PrimaryBoss is null,
+            "Tower attempt must start outside the gate with a dormant boss");
+        Require(tree.GetNodeCountInGroup(EnemyProjectile.GroupName) == 0,
+            "fresh attempt must not inherit projectiles");
+    }
+
+    private static void RequireFullResources(SceneTree tree, Node stage, RunSession session)
+    {
+        var (player, timeSlow) = GetResources(stage);
+        Require(!session.HasPlayerState && !player.IsDown && player.Hp == player.MaxHp &&
+            player.Guard == player.MaxGuard && timeSlow.Resource == timeSlow.Config.MaxResource &&
+            !timeSlow.Active && Engine.TimeScale == 1.0 && !tree.Paused,
+            $"{stage.SceneFilePath} must start with full HP, guard and time (HP={player.Hp}, guard={player.Guard}, " +
+            $"time={timeSlow.Resource}, saved={session.HasPlayerState}, active={timeSlow.Active}, scale={Engine.TimeScale})");
+    }
+
+    private static (PlayerController Player, TimeSlowManager TimeSlow) GetResources(Node node)
+        => (node.GetNode<PlayerController>("Player"), node.GetNode<TimeSlowManager>("TimeSlowManager"));
+
+    private static async Task<T> Next<T>(SceneTree tree, Node previous) where T : Node
+    {
+        await WaitUntil(tree, () => tree.CurrentScene is { } current && current != previous,
+            $"scene change from {previous.SceneFilePath} to {typeof(T).Name}");
+        return tree.CurrentScene as T
+            ?? throw new InvalidOperationException($"expected {typeof(T).Name}, reached {tree.CurrentScene.SceneFilePath}");
+    }
+
+    private static async Task WaitUntil(SceneTree tree, Func<bool> condition, string expected)
+    {
+        ulong deadline = Time.GetTicksMsec() + 6000;
+        while (!condition() && Time.GetTicksMsec() < deadline)
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        Require(condition(), $"timed out waiting for {expected}");
+    }
+
+    private static void SendKey(Key key, bool pressed)
+    {
+        Godot.Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key, Keycode = key, Pressed = pressed });
+        Godot.Input.FlushBufferedEvents();
+    }
+
+    private static void SendKey(Key key)
+    {
+        SendKey(key, true);
+        SendKey(key, false);
+    }
+
+    private static void SendButton(JoyButton button)
+    {
+        Godot.Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = button, Pressed = true });
+        Godot.Input.FlushBufferedEvents();
+        Godot.Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = button, Pressed = false });
+        Godot.Input.FlushBufferedEvents();
+    }
+
+    private static void SetAction(string action, bool pressed)
+    {
+        Godot.Input.ParseInputEvent(new InputEventAction { Action = action, Pressed = pressed });
+        Godot.Input.FlushBufferedEvents();
+    }
+
+    private static void Require(bool condition, string reason)
+    {
+        if (!condition)
+            throw new InvalidOperationException(reason);
+    }
+}

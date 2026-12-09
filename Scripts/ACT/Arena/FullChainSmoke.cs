@@ -37,7 +37,7 @@ public static class FullChainSmoke
         new("res://Scenes/FormalRoute.tscn", typeof(FormalStage), ExpectGameplayNodes: true, "res://Scenes/FormalEncounter.tscn"),
         new("res://Scenes/FormalEncounter.tscn", typeof(FormalStage), ExpectGameplayNodes: true, "res://Scenes/CoreLoop.tscn"),
         new("res://Scenes/CoreLoop.tscn", typeof(TestArena), ExpectGameplayNodes: true),
-        new("res://Scenes/TowerThroneRoom.tscn", typeof(TowerThroneRoom), ExpectGameplayNodes: true),
+        new("res://Scenes/TowerThroneRoom.tscn", typeof(TowerThroneRoom), ExpectGameplayNodes: true, "res://Scenes/Victory.tscn"),
         new("res://Scenes/Victory.tscn", typeof(VictoryScreen), ExpectGameplayNodes: false)
     };
 
@@ -275,6 +275,7 @@ public static class FullChainSmoke
         {
             TutorialStage tutorial => tutorial.NextScene,
             FormalStage formal => formal.NextScene,
+            TowerThroneRoom tower => tower.NextScene,
             _ => null
         };
 

@@ -35,7 +35,6 @@ public partial class TestArena : Node2D
     private RuinEnvironmentLayer _environment = null!;
     private bool _bossArenaEntered;
     private bool _transitioning;
-    private bool _victory;
     private bool _defeatReported;
     private bool _bossDefeatReported;
 
@@ -123,15 +122,15 @@ public partial class TestArena : Node2D
             GD.Print("[Arena] boss defeated; exit is now active");
         }
 
-        if (!_victory && !_transitioning && _bossArenaEntered && rosterCleared &&
+        if (!_transitioning && !_player.IsDown && _bossArenaEntered && rosterCleared &&
             _player.GlobalPosition.X >= VictoryBoundaryX)
         {
-            _victory = true;
             _transitioning = true;
             _hud.IsObjectiveCleared = true;
-            _hud.ArenaMessage = "已抵达出口 · 正在前往结算";
-            GD.Print("[Arena] victory boundary crossed; changing scene");
-            GetTree().ChangeSceneToFile("res://Scenes/Victory.tscn");
+            _hud.ArenaMessage = "已抵达出口 · 正在前往高塔王座厅";
+            GD.Print("[Arena] guardian exit crossed; entering Tower Throne Room");
+            GetNodeOrNull<RunSession>("/root/RunSession")?.Clear();
+            GetTree().ChangeSceneToFile("res://Scenes/TowerThroneRoom.tscn");
         }
     }
 

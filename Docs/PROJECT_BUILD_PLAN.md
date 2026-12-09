@@ -19,18 +19,19 @@
 - `Scripts/ACT/Player`（`ACTSpike.ACT.Player`）：`PlayerController`。
 - `Scripts/ACT/Enemy`（`ACTSpike.ACT.Enemy`）：`EnemyController`（`EnemyState`、`BossAttackKind`、`BossAttackDefinition`）。
 - `Scripts/ACT/Visual`（`ACTSpike.ACT.Visual`）：`RuinGeometryPalette`、`GeometricDraw`、`UiFonts`、`GeometricMenuController`、`PlayerVisual`、`EnemyVisual`、`CombatFeedbackLayer`、`RuinStageTheme`、`RuinEnvironmentLayer` 与视觉契约烟测模块。
-- `Scripts/ACT/Audio`（`ACTSpike.ACT.Audio`）：`CombatSfxId`（13 路）、`ProceduralSfxBank`（内存 PCM16 合成）、`CombatAudioController`（8 声部复音池）与音频烟测模块。
+- `Scripts/ACT/Audio`（`ACTSpike.ACT.Audio`）：`CombatSfxId`（20 路）、`ProceduralSfxBank`（内存 PCM16 合成）、`CombatAudioController`（8 声部复音池）与音频烟测模块。
 - `Scripts/ACT/HUD`（`ACTSpike.ACT.HUD`）：`CombatHud`（极简中文正式 HUD + `F3` 调试层）、`PauseMenuOverlay`（`Esc`/`Start` 暂停浮层）与 HUD/流程烟测模块。
-- `Scripts/ACT/Arena`（`ACTSpike.ACT.Arena`）：`TitleScreen`、`TutorialStage`、`FormalStage`、`TestArena`、`VictoryScreen`、`SmokeTest`、`FullChainSmoke`。
+- `Scripts/ACT/Arena`（`ACTSpike.ACT.Arena`）：`TitleScreen`、`TutorialStage`、`FormalStage`、`TestArena`、`TowerThroneRoom`、`VictoryScreen`、`SmokeTest`、`FullChainSmoke`、`TerminalFlowSmoke`。
 
-## 完整场景链路（13 个 `.tscn`）
+## 完整场景链路（14 个 `.tscn`）
 
-1. `Scenes/Title.tscn`：中文几何标题页（「从教学开始」「直接挑战 Boss」「退出」；`ACT_SMOKE=1` 自动跳转至 `CoreLoop.tscn`）。
+1. `Scenes/Title.tscn`：中文几何标题页（「从教学开始」「挑战遗迹守卫」「直面高塔裁决者」「退出」；`ACT_SMOKE=1` 自动跳转至 `CoreLoop.tscn`）。
 2. `Scenes/Tutorial/{Movement,Attack,Skill,Defense,Dodge,PerfectDefense,TimeSlow,Combat}.tscn`：8 关单机制教学链。
 3. `Scenes/FormalRoute.tscn`：正式路线过渡段（无敌人）。
 4. `Scenes/FormalEncounter.tscn`：正式前置遭遇战（清敌开启右侧门柱）。
-5. `Scenes/CoreLoop.tscn`：Boss 战场地（台阶路线、Boss 警戒门柱、出口门柱）。
-6. `Scenes/Victory.tscn`：通关结算页（「再战 Boss」「返回标题」）。
+5. `Scenes/CoreLoop.tscn`：巨构核心，遗迹守卫的双阶段战场。击败守卫并穿过出口后，回满生命、格挡值和时缓资源，进入高塔王座厅。
+6. `Scenes/TowerThroneRoom.tscn`：高塔裁决者的终局战场。进入门柱后开战，击败裁决者后穿过王座出口进入结算。
+7. `Scenes/Victory.tscn`：终局结算页。「再战 Boss」与 `R` 直达高塔王座厅，也可选择「返回标题」。
 
 ## 输入映射（`project.godot` + `ActInput.cs`）
 
@@ -55,6 +56,6 @@
 
 ## 构建、验证与 Windows 导出状态
 
-- **自动化验收**：`powershell -ExecutionPolicy Bypass -File verify.ps1`（执行 `dotnet build "ACT Spike.csproj" --no-restore -warnaserror` 与 `ACT_SMOKE=1` headless 全链路烟测，要求 `0 个警告`、`0 个错误`、`[Smoke] ALL PASS`、`[Smoke] PASS R reset` 且无 `[Smoke] FAIL`）。
+- **自动化验收**：`powershell -ExecutionPolicy Bypass -File verify.ps1`（执行 `dotnet build "ACT Spike.csproj" --no-restore -warnaserror` 与 `ACT_SMOKE=1` headless 全链路烟测，要求 `0 个警告`、`0 个错误`、`[Smoke] ALL PASS`、`[Smoke] PASS R reset`、`[Smoke] PASS terminal flow` 且无 `[Smoke] FAIL`）。
 - **Windows 导出配置**：根目录已提交 `export_presets.cfg`（预设名称 `"Windows Desktop"`，架构 `x86_64`，GUI 预设默认输出 `".builds/ACT_Spike.exe"`，命令行可通过 `--export-release` 指定如 `"build/windows/ACT_Spike.exe"`；`.builds/` 与 `build/` 均已加入 `.gitignore`）。
 - **导出模板与验收状态**：本机已安装匹配的 Godot `4.5.1.stable.mono` 导出模板（`%APPDATA%\Godot\export_templates\4.5.1.stable.mono\`），GUI 构建（`.builds/build_20261120/`）与命令行 `--export-release` 均已验证完成，详见 [`RELEASE_QA_RECORD.md`](RELEASE_QA_RECORD.md) 与根目录 [`../README.md`](../README.md)。

@@ -124,6 +124,7 @@ $logLines = Get-Content $smokeLog
 $logContent = $logLines -join "`n"
 $hasAllPass = $logContent -match '\[Smoke\] ALL PASS'
 $hasResetPass = $logContent -match '\[Smoke\] PASS R reset'
+$hasTerminalPass = $logContent -match '\[Smoke\] PASS terminal flow'
 $hasFail = $logContent -match '\[Smoke\] FAIL'
 $godotErrors = @($logLines | Where-Object { $_ -match '^(ERROR:|SCRIPT ERROR:)' })
 $godotWarnings = @($logLines | Where-Object { $_ -match '^WARNING:' })
@@ -142,8 +143,8 @@ if ($godotErrors.Count -gt 0) {
     exit 1
 }
 
-if (-not $hasAllPass -or -not $hasResetPass -or $hasFail) {
-    Write-Error "[Verify] FAIL: Smoke contract incomplete (ALL PASS=$hasAllPass, R reset=$hasResetPass, FAIL=$hasFail). Inspect $smokeLog"
+if (-not $hasAllPass -or -not $hasResetPass -or -not $hasTerminalPass -or $hasFail) {
+    Write-Error "[Verify] FAIL: Smoke contract incomplete (ALL PASS=$hasAllPass, R reset=$hasResetPass, terminal flow=$hasTerminalPass, FAIL=$hasFail). Inspect $smokeLog"
     exit 1
 }
 
@@ -195,5 +196,5 @@ if ($CheckIssues) {
     }
 }
 
-Write-Host '[Verify] PASS: clean 0-warning build + full headless smoke (ALL PASS & R reset).'
+Write-Host '[Verify] PASS: clean 0-warning build + full headless smoke (ALL PASS, R reset & terminal flow).'
 exit 0

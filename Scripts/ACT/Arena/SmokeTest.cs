@@ -87,7 +87,8 @@ public partial class SmokeTest : Node
             // Complete managed cleanup of the freed probe scenes while Godot is still running.
             GC.Collect();
             GC.WaitForPendingFinalizers();
-            GetTree().Quit(0);
+            SetProcess(false);
+            _ = TerminalFlowSmoke.Run(GetTree());
             return;
         }
         _smokeStartTicksMsec = Time.GetTicksMsec();

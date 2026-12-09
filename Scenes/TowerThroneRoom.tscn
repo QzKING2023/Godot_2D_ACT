@@ -4,3 +4,4 @@
 
 [node name="TowerThroneRoom" type="Node2D"]
 script = ExtResource("1")
+NextScene = "res://Scenes/Victory.tscn"

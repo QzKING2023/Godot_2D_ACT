@@ -70,10 +70,11 @@ public static class HudFlowSmoke
                 failures.Add("TitleScreen missing RuinEnvironmentLayer with RuinStageTheme.Title");
 
             var labels = title.OptionLabels;
-            if (labels.Count != 3 ||
+            if (labels.Count != 4 ||
                 labels[0] != "从教学开始" ||
-                labels[1] != "直接挑战 Boss" ||
-                labels[2] != "退出")
+                labels[1] != "挑战遗迹守卫" ||
+                labels[2] != "直面高塔裁决者" ||
+                labels[3] != "退出")
             {
                 failures.Add($"TitleScreen options mismatch: [{string.Join(", ", labels)}]");
             }
@@ -82,8 +83,8 @@ public static class HudFlowSmoke
             if (title.SelectedIndex != 1)
                 failures.Add($"TitleScreen MoveSelection(1) expected index 1, got {title.SelectedIndex}");
             title.MoveSelection(-2);
-            if (title.SelectedIndex != 2)
-                failures.Add($"TitleScreen MoveSelection(-2) wrap expected index 2, got {title.SelectedIndex}");
+            if (title.SelectedIndex != 3)
+                failures.Add($"TitleScreen MoveSelection(-2) wrap expected index 3, got {title.SelectedIndex}");
         }
         finally
         {
@@ -254,7 +255,8 @@ public static class HudFlowSmoke
             "res://Scenes/Tutorial/TimeSlow.tscn",
             "res://Scenes/Tutorial/Combat.tscn",
             "res://Scenes/FormalRoute.tscn",
-            "res://Scenes/FormalEncounter.tscn"
+            "res://Scenes/FormalEncounter.tscn",
+            "res://Scenes/TowerThroneRoom.tscn"
         })
         {
             var packed = GD.Load<PackedScene>(path);
@@ -488,7 +490,8 @@ public static class HudFlowSmoke
         foreach (string path in new[]
         {
             "res://Scenes/Tutorial/Combat.tscn",
-            "res://Scenes/FormalEncounter.tscn"
+            "res://Scenes/FormalEncounter.tscn",
+            "res://Scenes/TowerThroneRoom.tscn"
         })
         {
             var packed = GD.Load<PackedScene>(path);
