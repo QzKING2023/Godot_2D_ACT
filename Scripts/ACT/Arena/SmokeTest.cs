@@ -100,6 +100,9 @@ public partial class SmokeTest : Node
         int mainProbes = RunRegisteredSmokeProbes(30, int.MaxValue);
         if (earlyProbes + mainProbes == 0)
             Fail("no [SmokeProbe] methods discovered in assembly");
+
+        // Start the live attack sequence after synchronous probes have finished using real time.
+        Enemy.ResetTo(Enemy.Position);
         GD.Print($"[Smoke] running (ACT_SMOKE=1, probes={earlyProbes + mainProbes})");
     }
 
