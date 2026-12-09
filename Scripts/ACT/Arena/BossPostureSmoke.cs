@@ -100,8 +100,10 @@ public static class BossPostureSmoke
             if (!boss.IsPostureBroken)
                 Fail("break ended before 2.20 seconds");
             boss.AdvanceClock(1);
-            boss._PhysicsProcess(0);
-            if (boss.IsPostureBroken || boss.Posture != boss.MaxPosture || boss.IncomingDamageMultiplier != 1f || breakEnds != 1)
+            var backSlash = slash with { AttackerOrigin = boss.GlobalPosition + Vector2.Right * 50f, MotionDirection = Vector2.Left };
+            boss.TakeHit(backSlash, out float deadlineDamage);
+            if (boss.IsPostureBroken || boss.Posture != boss.MaxPosture || boss.IncomingDamageMultiplier != 1f ||
+                breakEnds != 1 || deadlineDamage != 1f)
                 Fail("break did not end and reforge posture after 2.20 seconds");
 
             boss.ResetTo(bossStart);

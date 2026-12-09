@@ -470,6 +470,7 @@ public partial class EnemyController : CharacterBody2D
 
     public EnemyHitOutcome TakeHit(in EnemyHitContext hit, out float resolvedDamage)
     {
+        EndExpiredPostureBreak();
         resolvedDamage = 0f;
         if (State == EnemyState.Spawn)
         {
@@ -484,7 +485,7 @@ public partial class EnemyController : CharacterBody2D
             return EnemyHitOutcome.Ignored;
         }
 
-        if (!IsPostureBroken && ShouldDeflectHit(hit))
+        if (ShouldDeflectHit(hit))
         {
             GD.Print($"[Enemy] frontal shield deflected {(hit.IsDirectionalSkill ? "skill" : "attack")} ({hit.Damage:0})");
             ShieldDeflected?.Invoke(new EnemyShieldDeflectedCue(hit, GlobalPosition, Facing));
@@ -566,8 +567,6 @@ public partial class EnemyController : CharacterBody2D
     protected void ApplyPerfectBlockPosture(float amount = 30f)
         => ReducePosture(amount, EnemyPostureSource.PerfectBlock);
 
-    protected virtual void OnPostureBroken() { }
-
     protected void ReforgePosture()
     {
         ResetPosture();
@@ -600,7 +599,6 @@ public partial class EnemyController : CharacterBody2D
             Velocity = Velocity with { X = 0f };
             _postureBreakEndsAt = now + PostureBreakDurationMsec;
             SetState(EnemyState.PostureBroken, "posture broken");
-            OnPostureBroken();
         }
         PostureReduced?.Invoke(new EnemyPostureReducedCue(source, loss, Posture, GlobalPosition));
         if (depleted && IsPostureBroken)
@@ -609,18 +607,22 @@ public partial class EnemyController : CharacterBody2D
 
     private void UpdatePosture()
     {
-        ulong now = PostureNowMsec;
-        if (IsPostureBroken)
-        {
-            if (now >= _postureBreakEndsAt)
-                ReforgePosture();
+        EndExpiredPostureBreak();
+        if (IsPostureBroken || State == EnemyState.Spawn || IsDefeated || Posture >= MaxPosture)
             return;
-        }
-        if (State == EnemyState.Spawn || IsDefeated || Posture >= MaxPosture || now <= _postureRechargeFrom)
+
+        ulong now = PostureNowMsec;
+        if (now <= _postureRechargeFrom)
             return;
 
         Posture = Mathf.Min(MaxPosture, Posture + (now - _postureRechargeFrom) * PostureRechargePerMsec);
         _postureRechargeFrom = now;
+    }
+
+    private void EndExpiredPostureBreak()
+    {
+        if (IsPostureBroken && PostureNowMsec >= _postureBreakEndsAt)
+            ReforgePosture();
     }
 
     public void ResetTo(Vector2 position)
