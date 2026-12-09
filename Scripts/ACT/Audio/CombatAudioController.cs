@@ -264,6 +264,7 @@ public partial class CombatAudioController : Node
         {
             _roster.EnemyTelegraphStarted += OnRosterTelegraphStarted;
             _roster.EnemyShieldDeflected += OnRosterShieldDeflected;
+            _roster.EnemyBladeCounterDeflected += OnRosterBladeCounterDeflected;
             _roster.EnemyProjectileFired += OnRosterProjectileFired;
             _roster.EnemyOverloadPulseTriggered += OnRosterOverloadPulseTriggered;
             _roster.EnemyPostureReduced += OnRosterPostureReduced;
@@ -289,6 +290,7 @@ public partial class CombatAudioController : Node
         {
             _roster.EnemyTelegraphStarted -= OnRosterTelegraphStarted;
             _roster.EnemyShieldDeflected -= OnRosterShieldDeflected;
+            _roster.EnemyBladeCounterDeflected -= OnRosterBladeCounterDeflected;
             _roster.EnemyProjectileFired -= OnRosterProjectileFired;
             _roster.EnemyOverloadPulseTriggered -= OnRosterOverloadPulseTriggered;
             _roster.EnemyPostureReduced -= OnRosterPostureReduced;
@@ -319,6 +321,9 @@ public partial class CombatAudioController : Node
         => Play(MapTelegraphCue(rosterCue.Cue.Attack.Kind));
 
     private void OnRosterShieldDeflected(RosterEnemyShieldDeflectedCue rosterCue)
+        => Play(CombatSfxId.ShieldDeflect);
+
+    private void OnRosterBladeCounterDeflected(RosterEnemyBladeCounterCue rosterCue)
         => Play(CombatSfxId.ShieldDeflect);
 
     private void OnRosterProjectileFired(RosterEnemyProjectileFiredCue rosterCue)

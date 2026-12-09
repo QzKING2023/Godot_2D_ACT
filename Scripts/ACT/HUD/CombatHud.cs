@@ -176,6 +176,7 @@ public partial class CombatHud : Control
             return;
         _enemyRoster.EnemyOverloadPulseTriggered += OnRosterEnemyOverloadPulseTriggered;
         _enemyRoster.EnemyPostureReduced += OnRosterEnemyPostureReduced;
+        _enemyRoster.EnemyBladeCounterDeflected += OnRosterEnemyBladeCounterDeflected;
         _enemyRoster.EnemyPostureBreakChanged += OnRosterEnemyPostureBreakChanged;
         _subscribedRoster = _enemyRoster;
     }
@@ -187,6 +188,7 @@ public partial class CombatHud : Control
         {
             _subscribedRoster.EnemyOverloadPulseTriggered -= OnRosterEnemyOverloadPulseTriggered;
             _subscribedRoster.EnemyPostureReduced -= OnRosterEnemyPostureReduced;
+            _subscribedRoster.EnemyBladeCounterDeflected -= OnRosterEnemyBladeCounterDeflected;
             _subscribedRoster.EnemyPostureBreakChanged -= OnRosterEnemyPostureBreakChanged;
         }
         ClearPostureBanner();
@@ -196,6 +198,12 @@ public partial class CombatHud : Control
     private void OnRosterEnemyOverloadPulseTriggered(RosterEnemyOverloadPulseCue _)
     {
         ShowEventBanner("遗迹守卫 · 过载二阶段", RuinGeometryPalette.HudBossOverloadBanner, 1.8f, 26);
+    }
+
+    private void OnRosterEnemyBladeCounterDeflected(RosterEnemyBladeCounterCue cue)
+    {
+        if (ReferenceEquals(cue.Enemy, ActiveBoss))
+            ShowEventBanner("架刃当身 · 小心反击", RuinGeometryPalette.TelegraphNormal, 0.8f, 26);
     }
 
     private void OnRosterEnemyPostureReduced(RosterEnemyPostureReducedCue cue)
@@ -232,7 +240,8 @@ public partial class CombatHud : Control
             return;
         if (cue.Result == DefenseResult.PerfectBlocked)
         {
-            string label = cue.ProjectileReflected ? "完美格挡 · 弹丸弹反" : "完美格挡 · 震慑破势";
+            string label = cue.ProjectileReflected ? "完美格挡 · 弹丸弹反"
+                : cue.EnemyStaggered ? "完美格挡 · 震慑破势" : "完美格挡 · 拼刀削架";
             ShowEventBanner(label, RuinGeometryPalette.TelegraphNormal, 1.1f, 26);
         }
         else if (cue.Result == DefenseResult.PerfectDodged)

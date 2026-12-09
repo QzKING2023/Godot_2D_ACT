@@ -562,9 +562,23 @@ public partial class PlayerController : CharacterBody2D
         BossAttackKind attackKind,
         AttackDeliveryKind deliveryKind,
         out AttackResolution resolution)
+        => TryReceiveEnemyAttack(incomingDamage, attackKind, deliveryKind, out resolution, 1f, true);
+
+    public bool TryReceiveEnemyAttack(in BossAttackDefinition attack, out AttackResolution resolution)
+        => TryReceiveEnemyAttack(attack.Damage, attack.Kind, AttackDeliveryKind.Melee, out resolution,
+            attack.GuardDamageMultiplier, attack.StaggersOnPerfectBlock);
+
+    private bool TryReceiveEnemyAttack(
+        float incomingDamage,
+        BossAttackKind attackKind,
+        AttackDeliveryKind deliveryKind,
+        out AttackResolution resolution,
+        float guardDamageMultiplier,
+        bool staggersOnPerfectBlock)
     {
         var snapshot = BuildDefenseSnapshot();
-        resolution = CombatResolver.Resolve(snapshot, incomingDamage, Windows, TimeSlow, attackKind, deliveryKind);
+        resolution = CombatResolver.Resolve(snapshot, incomingDamage, Windows, TimeSlow, attackKind, deliveryKind,
+            guardDamageMultiplier, staggersOnPerfectBlock);
         ApplyResolution(incomingDamage, attackKind, deliveryKind, resolution);
         return resolution.Result != DefenseResult.Hit; // false = clean hit landed
     }
@@ -591,7 +605,7 @@ public partial class PlayerController : CharacterBody2D
             case DefenseResult.PerfectBlocked:
                 EmitFeedback(resolution.ProjectileReflected
                     ? "PERFECT BLOCK (projectile reflected)"
-                    : "PERFECT BLOCK (enemy staggered)");
+                    : resolution.EnemyStaggered ? "PERFECT BLOCK (enemy staggered)" : "PERFECT BLOCK (blade clash)");
                 break;
             case DefenseResult.Blocked:
                 Guard = Mathf.Max(0, Guard - resolution.DamageToGuard);
@@ -622,7 +636,8 @@ public partial class PlayerController : CharacterBody2D
             IsDown: IsDown,
             Position: GlobalPosition,
             DeliveryKind: deliveryKind,
-            ProjectileReflected: resolution.ProjectileReflected));
+            ProjectileReflected: resolution.ProjectileReflected,
+            EnemyStaggered: resolution.EnemyStaggered));
     }
 
     private void EnterHitstun(string reason)

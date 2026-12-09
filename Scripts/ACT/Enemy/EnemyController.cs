@@ -26,7 +26,9 @@ public readonly record struct BossAttackDefinition(
     float ActiveSeconds,
     float RecoverySeconds,
     float Range,
-    float HazardRadius)
+    float HazardRadius,
+    float GuardDamageMultiplier = 1f,
+    bool StaggersOnPerfectBlock = true)
 {
     public static BossAttackDefinition CreateNormal(CombatWindowConfig windows)
         => new(
@@ -113,6 +115,7 @@ public partial class EnemyController : CharacterBody2D
     public event Action<EnemyStrikeCue>? StrikeActivated;
     public event Action<EnemyDamagedCue>? Damaged;
     public event Action<EnemyShieldDeflectedCue>? ShieldDeflected;
+    public event Action<EnemyBladeCounterCue>? BladeCounterDeflected;
     public event Action<EnemyShieldBrokenCue>? ShieldBroken;
     public event Action<EnemyProjectileFiredCue>? ProjectileFired;
     public event Action<EnemyOverloadPulseCue>? OverloadPulseTriggered;
@@ -143,9 +146,12 @@ public partial class EnemyController : CharacterBody2D
 
     protected PlayerController? TargetPlayer => _player;
     protected TimeSlowManager? BoundTimeSlow => _timeSlow;
-    protected float Now => Time.GetTicksMsec() / 1000f;
-    protected virtual ulong PostureNowMsec => Time.GetTicksMsec();
+    protected virtual ulong NowMsec => Time.GetTicksMsec();
+    protected float Now => NowMsec / 1000f;
+    protected virtual ulong PostureNowMsec => NowMsec;
     protected bool CanStartAttack => Now >= _nextAttackAllowedAt;
+    protected bool IsInLateRecovery => State == EnemyState.Recover &&
+        Now >= _stateEndsAt - CurrentAttack.RecoverySeconds * 0.5f;
     protected virtual Vector2 BodySize => new(52f, 100f);
     protected virtual bool AllowContinuousStrikeResolution => false;
 
@@ -265,7 +271,7 @@ public partial class EnemyController : CharacterBody2D
                 }
                 break;
             case EnemyState.Telegraph:
-                Velocity = Velocity with { X = 0 };
+                Velocity = Velocity with { X = GetTelegraphHorizontalVelocity(dt) };
                 if (Now >= _stateEndsAt) BeginStrike();
                 break;
             case EnemyState.Strike:
@@ -285,6 +291,8 @@ public partial class EnemyController : CharacterBody2D
     }
 
     protected virtual bool ProcessCustomPhysicsState(float dt) => false;
+
+    protected virtual float GetTelegraphHorizontalVelocity(float dt) => 0f;
 
     protected virtual void OnStrikeEnded()
     {
@@ -430,8 +438,7 @@ public partial class EnemyController : CharacterBody2D
         }
 
         _strikeResolved = true;
-        bool answered = _player.TryReceiveEnemyAttack(CurrentAttack.Damage, CurrentAttack.Kind,
-            out AttackResolution resolution);
+        bool answered = _player.TryReceiveEnemyAttack(CurrentAttack, out AttackResolution resolution);
         GD.Print(answered
             ? $"[Enemy] {CurrentAttack.Name} answered: {resolution.Result}"
             : $"[Enemy] {CurrentAttack.Name} landed: {resolution.Result} (player hp {_player.Hp:0})");
@@ -447,6 +454,12 @@ public partial class EnemyController : CharacterBody2D
 
     protected virtual bool ShouldDeflectHit(in EnemyHitContext hit)
         => IsFrontalDefenseActive && hit.IsFrontalStrike(GlobalPosition, Facing);
+
+    protected virtual void OnHitDeflected(in EnemyHitContext hit)
+    {
+        GD.Print($"[Enemy] frontal shield deflected {(hit.IsDirectionalSkill ? "skill" : "attack")} ({hit.Damage:0})");
+        ShieldDeflected?.Invoke(new EnemyShieldDeflectedCue(hit, GlobalPosition, Facing));
+    }
 
     protected virtual bool ShouldEnterHitstunOnDamage() => true;
 
@@ -487,8 +500,7 @@ public partial class EnemyController : CharacterBody2D
 
         if (ShouldDeflectHit(hit))
         {
-            GD.Print($"[Enemy] frontal shield deflected {(hit.IsDirectionalSkill ? "skill" : "attack")} ({hit.Damage:0})");
-            ShieldDeflected?.Invoke(new EnemyShieldDeflectedCue(hit, GlobalPosition, Facing));
+            OnHitDeflected(hit);
             return EnemyHitOutcome.Deflected;
         }
 
@@ -559,6 +571,8 @@ public partial class EnemyController : CharacterBody2D
     }
 
     protected void EmitProjectileFired(EnemyProjectileFiredCue cue) => ProjectileFired?.Invoke(cue);
+
+    protected void EmitBladeCounterDeflected(EnemyBladeCounterCue cue) => BladeCounterDeflected?.Invoke(cue);
 
     protected void EmitOverloadPulseTriggered(EnemyOverloadPulseCue cue) => OverloadPulseTriggered?.Invoke(cue);
 

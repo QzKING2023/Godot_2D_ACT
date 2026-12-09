@@ -51,7 +51,8 @@ public readonly record struct PlayerDefenseCue(
     bool IsDown,
     Vector2 Position,
     AttackDeliveryKind DeliveryKind = AttackDeliveryKind.Melee,
-    bool ProjectileReflected = false);
+    bool ProjectileReflected = false,
+    bool EnemyStaggered = false);
 
 /// <summary>Read-only presentation cue emitted when an enemy begins an attack telegraph.</summary>
 public readonly record struct EnemyTelegraphCue(
@@ -83,6 +84,10 @@ public readonly record struct EnemyShieldBrokenCue(
     Vector2 Position,
     int DefenderFacing,
     float DurationSeconds);
+
+public readonly record struct EnemyBladeCounterCue(Vector2 Position, int DefenderFacing);
+
+public readonly record struct RosterEnemyBladeCounterCue(EnemyController Enemy, EnemyBladeCounterCue Cue);
 
 /// <summary>Read-only presentation cue emitted when a ranged enemy fires a projectile.</summary>
 public readonly record struct EnemyProjectileFiredCue(

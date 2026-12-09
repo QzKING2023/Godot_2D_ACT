@@ -262,6 +262,7 @@ public partial class CombatFeedbackLayer : Node2D
             _roster.EnemyStrikeActivated += OnRosterEnemyStrikeActivated;
             _roster.EnemyDamaged += OnRosterEnemyDamaged;
             _roster.EnemyShieldDeflected += OnRosterEnemyShieldDeflected;
+            _roster.EnemyBladeCounterDeflected += OnRosterEnemyBladeCounterDeflected;
             _roster.EnemyShieldBroken += OnRosterEnemyShieldBroken;
             _roster.EnemyOverloadPulseTriggered += OnRosterEnemyOverloadPulseTriggered;
             _roster.EnemyPostureReduced += OnRosterEnemyPostureReduced;
@@ -293,6 +294,7 @@ public partial class CombatFeedbackLayer : Node2D
                 _roster.EnemyStrikeActivated -= OnRosterEnemyStrikeActivated;
                 _roster.EnemyDamaged -= OnRosterEnemyDamaged;
                 _roster.EnemyShieldDeflected -= OnRosterEnemyShieldDeflected;
+                _roster.EnemyBladeCounterDeflected -= OnRosterEnemyBladeCounterDeflected;
                 _roster.EnemyShieldBroken -= OnRosterEnemyShieldBroken;
                 _roster.EnemyOverloadPulseTriggered -= OnRosterEnemyOverloadPulseTriggered;
                 _roster.EnemyPostureReduced -= OnRosterEnemyPostureReduced;
@@ -566,9 +568,17 @@ public partial class CombatFeedbackLayer : Node2D
 
     private void OnRosterEnemyShieldDeflected(RosterEnemyShieldDeflectedCue rosterCue)
     {
-        EnemyShieldDeflectedCue cue = rosterCue.Cue;
-        int facing = cue.DefenderFacing >= 0 ? 1 : -1;
-        Vector2 impactOrigin = cue.Position + new Vector2(facing * 32f, -6f);
+        ShowMeleeDeflection(rosterCue.Cue.Position, rosterCue.Cue.DefenderFacing);
+    }
+
+    private void OnRosterEnemyBladeCounterDeflected(RosterEnemyBladeCounterCue rosterCue)
+    {
+        ShowMeleeDeflection(rosterCue.Cue.Position, rosterCue.Cue.DefenderFacing);
+    }
+
+    private void ShowMeleeDeflection(Vector2 position, int facing)
+    {
+        Vector2 impactOrigin = position + new Vector2(facing * 32f, -6f);
         TriggerShake(3.5f);
         SpawnRing(impactOrigin, 8f, 54f, 0.20f, RuinGeometryPalette.PlayerShieldEdge, 3f);
         SpawnBurst(impactOrigin, 12, RuinGeometryPalette.PlayerBlade, 290f, ParticleShape.Spark);

@@ -51,7 +51,9 @@ public static class CombatResolver
         CombatWindowConfig windows,
         TimeSlowConfig timeSlow,
         BossAttackKind attackKind = BossAttackKind.Normal,
-        AttackDeliveryKind deliveryKind = AttackDeliveryKind.Melee)
+        AttackDeliveryKind deliveryKind = AttackDeliveryKind.Melee,
+        float guardDamageMultiplier = 1f,
+        bool staggersOnPerfectBlock = true)
     {
         // Skill (and future i-frame sources) override everything.
         if (defense.IsInvulnerable)
@@ -89,11 +91,12 @@ public static class CombatResolver
                     0f,
                     0f,
                     0f,
-                    EnemyStaggered: !isProjectile,
+                    EnemyStaggered: !isProjectile && staggersOnPerfectBlock,
                     ProjectileReflected: isProjectile);
             }
             float chip = incomingDamage * windows.BlockChipRatio;
-            return new AttackResolution(DefenseResult.Blocked, chip, windows.GuardDamagePerBlockedHit, 0f, false);
+            return new AttackResolution(DefenseResult.Blocked, chip,
+                windows.GuardDamagePerBlockedHit * guardDamageMultiplier, 0f, false);
         }
 
         return new AttackResolution(DefenseResult.Hit, incomingDamage, 0f, 0f, false);
