@@ -235,7 +235,9 @@ public static class TowerAdjudicatorSmoke
             boss.Step(21870);
             var sniperBlades = ActiveBlades();
             Expect(sniperBlades.Length == 2 && sniperBlades.All(blade => blade.Speed > EnemyProjectile.DefaultEnemySpeed) &&
-                sniperBlades.All(blade => blade.Direction.Y < 0f), "two faster blades aim at the player's new airborne position");
+                sniperBlades.All(blade => blade.Direction.Y < 0f) &&
+                sniperBlades.Any(blade => blade.Direction.IsEqualApprox(blade.GlobalPosition.DirectionTo(player.GlobalPosition))),
+                "two faster blades pursue the player's new airborne position, with one directly on target");
             boss.Step(22000);
             boss.Step(22410);
 
@@ -282,17 +284,20 @@ public static class TowerAdjudicatorSmoke
             SetAction("time_slow", false);
             timeSlow.Reset();
 
-            StartRingArray(40000);
+            CheckLateVolley(40000);
+            CheckCounterVariants(50000);
+
+            StartRingArray(60000);
             boss.ResetTo(new Vector2(100f, -10f));
             Expect(ActiveHazards<TowerGroundHazard>().Length == 0 && EnemyProjectile.CountActiveIn(stage) == 0,
                 "round reset cancels rings, blades and the still-travelling wave");
 
-            StartRingArray(50000);
+            StartRingArray(70000);
             boss.TakeDamage(100f);
             Expect(boss.IsDefeated && ActiveHazards<TowerGroundHazard>().Length == 0 &&
                 EnemyProjectile.CountActiveIn(stage) == 0, "defeat cancels all outstanding hazards");
 
-            StartRingArray(60000);
+            StartRingArray(80000);
             stage.RemoveChild(boss);
             Expect(ActiveHazards<TowerGroundHazard>().Length == 0 && EnemyProjectile.CountActiveIn(stage) == 0,
                 "retiring the boss from the tree cancels all outstanding hazards");
@@ -374,6 +379,57 @@ public static class TowerAdjudicatorSmoke
             foreach (var ring in ActiveHazards<TowerJudgmentRing>())
                 ring._PhysicsProcess(0);
             Expect(ActiveHazards<TowerJudgmentRing>().Length == count, "rings detonate at their real-time staggered deadlines");
+        }
+
+        void CheckLateVolley(ulong start)
+        {
+            ulong at = StartRingArray(start);
+            ulong[] comboSteps = [190, 760, 980, 1430, 1640, 2370, 2580, 3100];
+            foreach (ulong elapsed in comboSteps)
+                boss.Step(at + elapsed);
+
+            SetPlayerPosition(new Vector2(600f, playerStart.Y));
+            int beforeVolley = EnemyProjectile.CountActiveIn(stage);
+            boss.Step(at + 3220);
+            Expect(boss.IsUsingBladeVolley && Mathf.IsEqualApprox(boss.CurrentAttack.RecoverySeconds, 0.36f),
+                "phase two retains the readable retreat volley with shortened recovery");
+            boss.Step(at + 3730);
+            boss.Step(at + 3910);
+            Expect(EnemyProjectile.CountActiveIn(stage) == beforeVolley + 1, "a late first strike step still fires one blade");
+            boss.Step(at + 4180);
+            boss.Step(at + 4360);
+            Expect(boss.State == EnemyState.Strike && EnemyProjectile.CountActiveIn(stage) == beforeVolley + 2,
+                "the active window waits for the third blade without shortening its spacing");
+            boss.Step(at + 4450);
+            Expect(boss.State == EnemyState.Recover && EnemyProjectile.CountActiveIn(stage) == beforeVolley + 3,
+                "the phase-two volley fires all three blades before recovery");
+        }
+
+        void CheckCounterVariants(ulong start)
+        {
+            boss.ResetTo(new Vector2(100f, -10f));
+            SetPlayerPosition(new Vector2(1500f, playerStart.Y));
+            boss.Step(start);
+            boss.TakeDamage(25f);
+            boss.Step(start + 751);
+            SetPlayerPosition(playerStart);
+            CounterWithThreeHits();
+            Expect(boss.CurrentAttack.Kind == BossAttackKind.Normal && boss.CurrentAttack.TelegraphSeconds == 0.45f,
+                "phase two can answer a third frontal hit with its gold counter");
+            boss.Step(start + 1210);
+            boss.Step(start + 1400);
+            boss.Step(start + 1790);
+            CounterWithThreeHits();
+            Expect(boss.CurrentAttack.Kind == BossAttackKind.BreakGrab && boss.CurrentAttack.TelegraphSeconds == 0.58f,
+                "the next counter uses a readable crimson thrust");
+
+            void CounterWithThreeHits()
+            {
+                var frontal = new EnemyHitContext(1f, playerStart, Vector2.Left);
+                boss.TakeHit(frontal);
+                boss.TakeHit(frontal);
+                Expect(boss.TakeHit(frontal) == EnemyHitOutcome.Deflected, "the third frontal hit triggers a counter");
+            }
         }
 
         void SetPlayerPosition(Vector2 position)

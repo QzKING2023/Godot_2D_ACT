@@ -32,8 +32,9 @@ public partial class TowerShockwave : TowerGroundHazard
         float toX = Mathf.MoveToward(fromX, _endX, Speed * (float)delta);
         if (!_contactResolved && LiveTarget is { } player)
         {
-            Rect2 sweptBounds = new(Mathf.Min(fromX, toX) - Width * 0.5f, GlobalPosition.Y - Height,
-                Width + Mathf.Abs(toX - fromX), Height);
+            Rect2 sweptBounds = Footprint;
+            sweptBounds.Position += new Vector2(Mathf.Min(fromX, toX), GlobalPosition.Y);
+            sweptBounds.Size += new Vector2(Mathf.Abs(toX - fromX), 0f);
             if (sweptBounds.Intersects(player.CombatBodyBounds))
             {
                 _contactResolved = true;

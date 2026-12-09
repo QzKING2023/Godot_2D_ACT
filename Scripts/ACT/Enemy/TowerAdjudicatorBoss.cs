@@ -200,7 +200,7 @@ public partial class TowerAdjudicatorBoss : EnemyController
 
     private float GetRetreatSpeed(float dt)
     {
-        float distanceToBoundary = Facing > 0 ? GlobalPosition.X - ArenaMinX : ArenaMaxX - GlobalPosition.X;
+        float distanceToBoundary = Facing > 0 ? GlobalPosition.X - LeftEdge : RightEdge - GlobalPosition.X;
         float speed = Mathf.Min(VolleyRetreatSpeed, Mathf.Max(0f, distanceToBoundary) / Mathf.Max(dt, 0.001f));
         return -Facing * speed;
     }
@@ -236,7 +236,11 @@ public partial class TowerAdjudicatorBoss : EnemyController
             {
                 _sniperShotAt = 0;
                 if (TargetPlayer is { } player && IsInstanceValid(player))
-                    FireFan(player.GlobalPosition, 780f, 2, 0.10f);
+                {
+                    Vector2 aim = BladeMuzzle.DirectionTo(player.GlobalPosition);
+                    SpawnBlade(aim, 780f);
+                    SpawnBlade(aim.Rotated(-Facing * 0.10f), 780f);
+                }
             }
             return;
         }
@@ -301,6 +305,9 @@ public partial class TowerAdjudicatorBoss : EnemyController
     protected override void OnStrikeEnded()
     {
         Velocity = Velocity with { X = 0f };
+        if (IsAttack(BladeVolley) && _volleyShotsRemaining > 0)
+            return;
+
         if (IsAttack(FirstSlash))
             BeginDuelAttack(SecondSlash);
         else if (IsAttack(SecondSlash))
