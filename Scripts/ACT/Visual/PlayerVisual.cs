@@ -261,22 +261,18 @@ public partial class PlayerVisual : Node2D
                 ? Colors.White
                 : isDown ? RuinGeometryPalette.PlayerHead.Darkened(0.32f) : RuinGeometryPalette.PlayerHead;
 
-        Vector2[] backFacet = GeometricDraw.TransformPoints(BackFacetPoints, origin, facing * sx, sy, tilt);
-        Vector2[] litFacet = GeometricDraw.TransformPoints(LitFacetPoints, origin, facing * sx, sy, tilt);
-        GeometricDraw.FillPolygon(this, backFacet, backColor);
-        GeometricDraw.FillPolygon(this, litFacet, litColor);
+        GeometricDraw.FillTransformedPolygon(this, BackFacetPoints, backColor, origin, facing * sx, sy, tilt);
+        GeometricDraw.FillTransformedPolygon(this, LitFacetPoints, litColor, origin, facing * sx, sy, tilt);
 
         if (!isGhost)
         {
             Color trimColor = whiteFlash
                 ? Colors.White
                 : isDown ? RuinGeometryPalette.PlayerWarmTrim.Darkened(0.35f) : RuinGeometryPalette.PlayerWarmTrim;
-            Vector2[] scarf = GeometricDraw.TransformPoints(ShoulderTrimPoints, origin, facing * sx, sy, tilt);
-            GeometricDraw.FillPolygon(this, scarf, trimColor);
+            GeometricDraw.FillTransformedPolygon(this, ShoulderTrimPoints, trimColor, origin, facing * sx, sy, tilt);
         }
 
-        Vector2[] head = GeometricDraw.TransformPoints(HeadPoints, origin, facing * sx, sy, tilt);
-        GeometricDraw.FillPolygon(this, head, headColor);
+        GeometricDraw.FillTransformedPolygon(this, HeadPoints, headColor, origin, facing * sx, sy, tilt);
 
         if (!isGhost)
         {
@@ -287,13 +283,14 @@ public partial class PlayerVisual : Node2D
                 ? Colors.White
                 : isDown ? RuinGeometryPalette.PlayerBlade.Darkened(0.45f) : RuinGeometryPalette.PlayerBlade;
 
-            Vector2[] blade = GeometricDraw.TransformPoints(
+            GeometricDraw.FillTransformedPolygon(
+                this,
                 BladePoints,
+                bladeColor,
                 origin + new Vector2(facing * bladeOffX, bladeOffY),
                 facing,
                 1f,
                 bladeRot);
-            GeometricDraw.FillPolygon(this, blade, bladeColor);
         }
     }
 
@@ -317,14 +314,21 @@ public partial class PlayerVisual : Node2D
         if (_player.State == PlayerState.Block)
         {
             Vector2 shieldPos = new Vector2(_player.Facing * 24f, 0f);
-            Vector2[] shield = GeometricDraw.TransformPoints(ShieldPoints, shieldPos, _player.Facing, 1f);
             float pulseBoost = _shieldPulse > 0f ? 0.30f : 0f;
             Color fill = RuinGeometryPalette.PlayerShieldFill with
             {
                 A = Mathf.Min(0.85f, RuinGeometryPalette.PlayerShieldFill.A + pulseBoost)
             };
             Color edge = _shieldPulse > 0f ? RuinGeometryPalette.PlayerBlade : RuinGeometryPalette.PlayerShieldEdge;
-            GeometricDraw.FillAndStrokePolygon(this, shield, fill, edge, _shieldPulse > 0f ? 3.5f : 2.5f);
+            GeometricDraw.FillAndStrokeTransformedPolygon(
+                this,
+                ShieldPoints,
+                fill,
+                edge,
+                shieldPos,
+                _player.Facing,
+                1f,
+                width: _shieldPulse > 0f ? 3.5f : 2.5f);
         }
     }
 

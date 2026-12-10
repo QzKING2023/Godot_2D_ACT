@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using ACTSpike.ACT.Combat;
 using ACTSpike.ACT.Core;
+using ACTSpike.ACT.Input;
 using ACTSpike.ACT.Visual;
 using Godot;
 
@@ -37,6 +38,7 @@ public partial class TitleScreen : Node2D
             new GeometricMenuController.Option("直面高塔裁决者", StartAdjudicatorDirect),
             new GeometricMenuController.Option("退出", QuitGame));
 
+#if !EXPORTRELEASE
         if (OS.GetEnvironment("ACT_SMOKE") == "1" && GetParent() == GetTree().Root)
         {
             EnteredFromTitleInSmoke = true;
@@ -44,6 +46,7 @@ public partial class TitleScreen : Node2D
             CallDeferred(MethodName.RedirectToSmokeArena);
             return;
         }
+#endif
 
         _menuPanel = GeometricMenuPanel.Attach(
             this,
@@ -94,8 +97,11 @@ public partial class TitleScreen : Node2D
             "荒原巨构与高塔之间的剑刃试炼",
             HorizontalAlignment.Left, -1, 17, RuinGeometryPalette.HudBossTitle);
 
+        string footerHint = ActInput.ActiveDevice == InputDeviceKind.Gamepad
+            ? "左摇杆 / 方向键 选择    A 确认"
+            : "W / S / 方向键 选择    Enter / Space / J 确认    鼠标点击";
         canvas.DrawString(font, new Vector2(MenuX, 652f),
-            "W / S · 方向键 / 左摇杆 选择    Enter / Space / J / A 确认    鼠标点击",
+            footerHint,
             HorizontalAlignment.Left, -1, 14, RuinGeometryPalette.HudTextLight with { A = 0.72f });
     }
 
@@ -126,8 +132,10 @@ public partial class TitleScreen : Node2D
         GetTree().ChangeSceneToFile(scenePath);
     }
 
+#if !EXPORTRELEASE
     private void RedirectToSmokeArena()
     {
         GetTree().ChangeSceneToFile("res://Scenes/CoreLoop.tscn");
     }
+#endif
 }

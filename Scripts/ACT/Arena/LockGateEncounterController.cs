@@ -7,6 +7,8 @@ using Godot;
 
 namespace ACTSpike.ACT.Arena;
 
+public enum EncounterPreset { Standard = 0, TowerApproach = 1 }
+
 public enum EncounterEnemyArchetype
 {
     MeleeScout,
@@ -39,7 +41,7 @@ public readonly record struct EncounterWaveChangedCue(
 public partial class LockGateEncounterController : Node
 {
     public const float DefaultInterWaveDelaySeconds = 0.65f;
-    private const float PauseGapThresholdSeconds = 0.25f;
+    public const float TowerApproachInterWaveDelaySeconds = 0.50f;
 
     [Export] public float InterWaveDelaySeconds { get; set; } = DefaultInterWaveDelaySeconds;
 
@@ -48,10 +50,10 @@ public partial class LockGateEncounterController : Node
     private Node2D? _stage;
     private PlayerController? _player;
     private StageEnemyRoster? _roster;
+    private EncounterPreset _preset;
     private bool _initialized;
     private int _currentWaveIndex = -1;
     private float _nextWaveAtRealSec = -1f;
-    private float _lastTickRealSec = -1f;
 
     public int CurrentWaveNumber => _currentWaveIndex >= 0 ? _waves[_currentWaveIndex].WaveNumber : 0;
     public int TotalWaves => _waves.Count;
@@ -61,7 +63,8 @@ public partial class LockGateEncounterController : Node
 
     public event Action<EncounterWaveChangedCue>? WaveChanged;
 
-    private static float Now => Time.GetTicksMsec() / 1000f;
+    private static float Now => CombatClock.UnscaledNowSeconds;
+    private string EncounterTitle => _preset == EncounterPreset.TowerApproach ? "高塔前哨战" : "锁门遭遇战";
 
     public static IReadOnlyList<EncounterWaveSpec> CreateDefaultWaves()
     {
@@ -100,10 +103,62 @@ public partial class LockGateEncounterController : Node
         };
     }
 
+    public static IReadOnlyList<EncounterWaveSpec> CreateTowerApproachWaves()
+    {
+        float scoutFloorY = FormalStage.FloorY - MeleeScoutEnemy.DefaultBodySize.Y * 0.5f;
+        float shieldFloorY = FormalStage.FloorY - 50f;
+        float archerHighY = FormalStage.HighPlatformTopY - 42f;
+
+        return new[]
+        {
+            new EncounterWaveSpec(
+                WaveNumber: 1,
+                Label: "第 1/4 波",
+                Spawns: new[]
+                {
+                    new EncounterSpawnSpec(EncounterEnemyArchetype.MeleeScout, new Vector2(520f, scoutFloorY), "MeleeScout_W1_A"),
+                    new EncounterSpawnSpec(EncounterEnemyArchetype.HeavyShield, new Vector2(760f, shieldFloorY), "HeavyShield_W1_B"),
+                    new EncounterSpawnSpec(EncounterEnemyArchetype.RangedArcher, new Vector2(980f, archerHighY), "RangedArcher_W1_C")
+                }),
+            new EncounterWaveSpec(
+                WaveNumber: 2,
+                Label: "第 2/4 波",
+                Spawns: new[]
+                {
+                    new EncounterSpawnSpec(EncounterEnemyArchetype.MeleeScout, new Vector2(460f, scoutFloorY), "MeleeScout_W2_A"),
+                    new EncounterSpawnSpec(EncounterEnemyArchetype.MeleeScout, new Vector2(820f, scoutFloorY), "MeleeScout_W2_B"),
+                    new EncounterSpawnSpec(EncounterEnemyArchetype.RangedArcher, new Vector2(300f, archerHighY), "RangedArcher_W2_C"),
+                    new EncounterSpawnSpec(EncounterEnemyArchetype.RangedArcher, new Vector2(980f, archerHighY), "RangedArcher_W2_D")
+                }),
+            new EncounterWaveSpec(
+                WaveNumber: 3,
+                Label: "第 3/4 波",
+                Spawns: new[]
+                {
+                    new EncounterSpawnSpec(EncounterEnemyArchetype.HeavyShield, new Vector2(480f, shieldFloorY), "HeavyShield_W3_A"),
+                    new EncounterSpawnSpec(EncounterEnemyArchetype.HeavyShield, new Vector2(800f, shieldFloorY), "HeavyShield_W3_B"),
+                    new EncounterSpawnSpec(EncounterEnemyArchetype.RangedArcher, new Vector2(300f, archerHighY), "RangedArcher_W3_C"),
+                    new EncounterSpawnSpec(EncounterEnemyArchetype.RangedArcher, new Vector2(980f, archerHighY), "RangedArcher_W3_D")
+                }),
+            new EncounterWaveSpec(
+                WaveNumber: 4,
+                Label: "第 4/4 波",
+                Spawns: new[]
+                {
+                    new EncounterSpawnSpec(EncounterEnemyArchetype.HeavyShield, new Vector2(450f, shieldFloorY), "HeavyShield_W4_A"),
+                    new EncounterSpawnSpec(EncounterEnemyArchetype.MeleeScout, new Vector2(640f, scoutFloorY), "MeleeScout_W4_B"),
+                    new EncounterSpawnSpec(EncounterEnemyArchetype.HeavyShield, new Vector2(830f, shieldFloorY), "HeavyShield_W4_C"),
+                    new EncounterSpawnSpec(EncounterEnemyArchetype.RangedArcher, new Vector2(300f, archerHighY), "RangedArcher_W4_D"),
+                    new EncounterSpawnSpec(EncounterEnemyArchetype.RangedArcher, new Vector2(980f, archerHighY), "RangedArcher_W4_E")
+                })
+        };
+    }
+
     public void Initialize(
         Node2D stage,
         PlayerController player,
-        StageEnemyRoster roster)
+        StageEnemyRoster roster,
+        EncounterPreset preset = EncounterPreset.Standard)
     {
         ArgumentNullException.ThrowIfNull(stage);
         ArgumentNullException.ThrowIfNull(player);
@@ -114,13 +169,13 @@ public partial class LockGateEncounterController : Node
         _stage = stage;
         _player = player;
         _roster = roster;
-        _waves = CreateDefaultWaves();
+        _preset = preset;
+        _waves = preset == EncounterPreset.TowerApproach ? CreateTowerApproachWaves() : CreateDefaultWaves();
         _initialized = true;
         _currentWaveIndex = -1;
         IsWaitingForNextWave = false;
         IsEncounterCleared = false;
         _nextWaveAtRealSec = -1f;
-        _lastTickRealSec = Now;
 
         SpawnWave(0);
     }
@@ -134,13 +189,6 @@ public partial class LockGateEncounterController : Node
             return;
 
         float now = Now;
-        if (_lastTickRealSec >= 0f && IsWaitingForNextWave)
-        {
-            float elapsed = now - _lastTickRealSec;
-            if (elapsed > PauseGapThresholdSeconds)
-                _nextWaveAtRealSec += elapsed;
-        }
-        _lastTickRealSec = now;
 
         if (IsWaitingForNextWave)
         {
@@ -160,7 +208,9 @@ public partial class LockGateEncounterController : Node
         if (nextIndex >= _waves.Count)
         {
             IsEncounterCleared = true;
-            CurrentObjectiveMessage = "锁门遭遇战已清空 · 出口门柱已解锁";
+            CurrentObjectiveMessage = _preset == EncounterPreset.TowerApproach
+                ? "高塔前哨战已清空 · 王座门柱已解锁"
+                : "锁门遭遇战已清空 · 出口门柱已解锁";
             EmitWaveChanged();
             return;
         }
@@ -174,7 +224,7 @@ public partial class LockGateEncounterController : Node
         IsWaitingForNextWave = true;
         _nextWaveAtRealSec = now + InterWaveDelaySeconds;
         string nextLabel = nextIndex == _waves.Count - 1 ? "最终波逼近" : "下一波逼近";
-        CurrentObjectiveMessage = $"锁门遭遇战 · 第 {CurrentWaveNumber}/{TotalWaves} 波已清空，{nextLabel}";
+        CurrentObjectiveMessage = $"{EncounterTitle} · 第 {CurrentWaveNumber}/{TotalWaves} 波已清空，{nextLabel}";
         EmitWaveChanged();
     }
 
@@ -182,7 +232,6 @@ public partial class LockGateEncounterController : Node
     {
         IsWaitingForNextWave = false;
         _nextWaveAtRealSec = -1f;
-        _lastTickRealSec = -1f;
         _initialized = false;
 
         if (_stage is not null && GodotObject.IsInstanceValid(_stage))
@@ -219,7 +268,7 @@ public partial class LockGateEncounterController : Node
             _activeWaveEnemies.Add(enemy);
         }
 
-        CurrentObjectiveMessage = $"锁门遭遇战 · {wave.Label}";
+        CurrentObjectiveMessage = $"{EncounterTitle} · {wave.Label}";
         EmitWaveChanged();
     }
 

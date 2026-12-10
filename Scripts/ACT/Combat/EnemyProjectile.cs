@@ -21,7 +21,7 @@ public enum ProjectileFaction
 /// original shooter and deals 2 damage (bypassing frontal shields) to the first living enemy hit.
 /// Visual rendering lives in the dedicated EnemyProjectileVisual child node.
 /// </summary>
-public partial class EnemyProjectile : Area2D
+public partial class EnemyProjectile : Node2D
 {
     public const string GroupName = "enemy_projectiles";
     public const float DefaultEnemySpeed = 520f;
@@ -31,8 +31,13 @@ public partial class EnemyProjectile : Area2D
     public const float DefaultMaxRange = 1400f;
     public const float HitRadius = 8f;
 
+    private static readonly CircleShape2D SharedSweepShape = new() { Radius = HitRadius };
+
     private readonly HashSet<ulong> _dodgedPlayerIds = new();
-    private CircleShape2D _sweepShape = new() { Radius = HitRadius };
+    private PhysicsRayQueryParameters2D? _rayQuery;
+    private PhysicsShapeQueryParameters2D? _shapeQuery;
+    private Godot.Collections.Array<Rid>? _excludeRids;
+    private bool _rayHasExcludes;
     private float _distanceTraveled;
 
     public ProjectileFaction Faction { get; private set; } = ProjectileFaction.Enemy;
@@ -63,26 +68,12 @@ public partial class EnemyProjectile : Area2D
         _distanceTraveled = 0f;
         _dodgedPlayerIds.Clear();
         Rotation = Direction.Angle();
-        CollisionLayer = CombatCollisionMasks.None;
-        CollisionMask = CombatCollisionMasks.EnemyProjectileTargets;
         Visual?.QueueRedraw();
     }
 
     public override void _Ready()
     {
         ZIndex = 6;
-        CollisionLayer = CombatCollisionMasks.None;
-        CollisionMask = Faction == ProjectileFaction.Enemy
-            ? CombatCollisionMasks.EnemyProjectileTargets
-            : CombatCollisionMasks.ReflectedProjectileTargets;
-        Monitoring = false;
-        Monitorable = false;
-
-        AddChild(new CollisionShape2D
-        {
-            Name = "HitShape",
-            Shape = _sweepShape
-        });
 
         Visual = new EnemyProjectileVisual { Name = "Visual" };
         AddChild(Visual);
@@ -109,6 +100,49 @@ public partial class EnemyProjectile : Area2D
         IsConsumed = true;
         if (IsInGroup(GroupName))
             RemoveFromGroup(GroupName);
+        DisposeQueryObjects();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+            DisposeQueryObjects();
+        base.Dispose(disposing);
+    }
+
+    private void EnsureQueryObjects()
+    {
+        _excludeRids ??= new Godot.Collections.Array<Rid>();
+        _rayQuery ??= new PhysicsRayQueryParameters2D
+        {
+            CollideWithBodies = true,
+            HitFromInside = true
+        };
+        _shapeQuery ??= new PhysicsShapeQueryParameters2D
+        {
+            Shape = SharedSweepShape,
+            CollideWithBodies = true
+        };
+    }
+
+    private void DisposeQueryObjects()
+    {
+        if (_shapeQuery is not null)
+        {
+            _shapeQuery.Dispose();
+            _shapeQuery = null;
+        }
+        if (_rayQuery is not null)
+        {
+            _rayQuery.Dispose();
+            _rayQuery = null;
+        }
+        if (_excludeRids is not null)
+        {
+            _excludeRids.Clear();
+            _excludeRids = null;
+        }
+        _rayHasExcludes = false;
     }
 
     /// <summary>Counts active (non-consumed) projectiles under <paramref name="scope"/>.</summary>
@@ -212,11 +246,21 @@ public partial class EnemyProjectile : Area2D
 
     private bool TryRaycastWorldWall(PhysicsDirectSpaceState2D space, Vector2 from, Vector2 to, out Vector2 hitPos)
     {
-        var query = PhysicsRayQueryParameters2D.Create(from, to, collisionMask: CombatCollisionMasks.WorldGeometry);
-        query.CollideWithBodies = true;
-        query.CollideWithAreas = false;
-        query.HitFromInside = true;
-        Godot.Collections.Dictionary hit = space.IntersectRay(query);
+        EnsureQueryObjects();
+        if (_rayHasExcludes)
+        {
+            _excludeRids!.Clear();
+            _rayQuery!.Exclude = _excludeRids;
+            _rayHasExcludes = false;
+        }
+
+        _rayQuery!.From = from;
+        _rayQuery.To = to;
+        _rayQuery.CollisionMask = CombatCollisionMasks.WorldGeometry;
+        _rayQuery.CollideWithBodies = true;
+        _rayQuery.CollideWithAreas = false;
+        _rayQuery.HitFromInside = true;
+        Godot.Collections.Dictionary hit = space.IntersectRay(_rayQuery);
         if (hit.Count > 0 && hit.ContainsKey("position"))
         {
             hitPos = hit["position"].AsVector2();
@@ -277,15 +321,25 @@ public partial class EnemyProjectile : Area2D
         out Vector2 hitPos)
         where TTarget : class
     {
-        var exclude = new Godot.Collections.Array<Rid>();
+        EnsureQueryObjects();
+        if (_rayHasExcludes)
+        {
+            _excludeRids!.Clear();
+            _rayQuery!.Exclude = _excludeRids;
+            _rayHasExcludes = false;
+        }
+
         Vector2 rayEnd = to + Direction * HitRadius;
+        _rayQuery!.From = from;
+        _rayQuery.To = rayEnd;
+        _rayQuery.CollisionMask = collisionMask;
+        _rayQuery.CollideWithBodies = true;
+        _rayQuery.CollideWithAreas = collideWithAreas;
+        _rayQuery.HitFromInside = true;
+
         for (int attempt = 0; attempt < maxRayAttempts; attempt++)
         {
-            var ray = PhysicsRayQueryParameters2D.Create(from, rayEnd, collisionMask, exclude);
-            ray.CollideWithBodies = true;
-            ray.CollideWithAreas = collideWithAreas;
-            ray.HitFromInside = true;
-            Godot.Collections.Dictionary hit = space.IntersectRay(ray);
+            Godot.Collections.Dictionary hit = space.IntersectRay(_rayQuery);
             if (hit.Count == 0)
                 break;
 
@@ -298,21 +352,24 @@ public partial class EnemyProjectile : Area2D
             }
 
             if (hit.ContainsKey("rid"))
-                exclude.Add(hit["rid"].AsRid());
+            {
+                _excludeRids!.Add(hit["rid"].AsRid());
+                _rayQuery.Exclude = _excludeRids;
+                _rayHasExcludes = true;
+            }
             else
+            {
                 break;
+            }
         }
 
         // Shape overlap check at segment end to catch vertical grazes within HitRadius
-        var shapeParams = new PhysicsShapeQueryParameters2D
-        {
-            Shape = _sweepShape,
-            Transform = new Transform2D(0f, to),
-            CollisionMask = collisionMask,
-            CollideWithBodies = true,
-            CollideWithAreas = collideWithAreas
-        };
-        Godot.Collections.Array<Godot.Collections.Dictionary> overlaps = space.IntersectShape(shapeParams, 8);
+        _shapeQuery!.Shape = SharedSweepShape;
+        _shapeQuery.Transform = new Transform2D(0f, to);
+        _shapeQuery.CollisionMask = collisionMask;
+        _shapeQuery.CollideWithBodies = true;
+        _shapeQuery.CollideWithAreas = collideWithAreas;
+        Godot.Collections.Array<Godot.Collections.Dictionary> overlaps = space.IntersectShape(_shapeQuery, 8);
         for (int i = 0; i < overlaps.Count; i++)
         {
             TTarget? candidate = matchCollider(overlaps[i]["collider"].AsGodotObject());
@@ -388,7 +445,6 @@ public partial class EnemyProjectile : Area2D
             Direction = -Direction;
         }
 
-        CollisionMask = CombatCollisionMasks.ReflectedProjectileTargets;
         Rotation = Direction.Angle();
         Visual?.QueueRedraw();
     }
@@ -416,8 +472,6 @@ public partial class EnemyProjectile : Area2D
 
         IsConsumed = true;
         Visible = false;
-        Monitoring = false;
-        Monitorable = false;
         if (IsInGroup(GroupName))
             RemoveFromGroup(GroupName);
         QueueFree();

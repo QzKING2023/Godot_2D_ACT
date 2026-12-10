@@ -16,15 +16,6 @@ public static class RuinStageSmoke
 {
     private static readonly string[] LegacyMarkerTexts = { "START", "BOSS BOUNDARY", "EXIT" };
 
-    private static readonly Rect2[] ExpectedCoreLoopRects =
-    {
-        new(0f, 560f, 2400f, 160f),
-        new(0f, 0f, 40f, 720f),
-        new(2360f, 0f, 40f, 720f),
-        new(500f, 500f, 180f, 60f),
-        new(1380f, 520f, 220f, 40f)
-    };
-
     private static readonly Rect2[] Expected1280RoomRects =
     {
         new(0f, 560f, 1280f, 160f),
@@ -49,6 +40,7 @@ public static class RuinStageSmoke
         "res://Scenes/Tutorial/Defense.tscn",
         "res://Scenes/Tutorial/Dodge.tscn",
         "res://Scenes/Tutorial/PerfectDefense.tscn",
+        "res://Scenes/Tutorial/DelayedArea.tscn",
         "res://Scenes/Tutorial/TimeSlow.tscn",
         "res://Scenes/Tutorial/Combat.tscn"
     };
@@ -69,7 +61,9 @@ public static class RuinStageSmoke
             RuinStageTheme.Tutorial,
             RuinStageTheme.FormalRoute,
             RuinStageTheme.FormalEncounter,
-            RuinStageTheme.BossArena
+            RuinStageTheme.BossArena,
+            RuinStageTheme.TowerApproach,
+            RuinStageTheme.TowerThroneRoom
         };
         RuinStageTheme[] allPresets =
         {
@@ -77,6 +71,8 @@ public static class RuinStageSmoke
             RuinStageTheme.FormalRoute,
             RuinStageTheme.FormalEncounter,
             RuinStageTheme.BossArena,
+            RuinStageTheme.TowerApproach,
+            RuinStageTheme.TowerThroneRoom,
             RuinStageTheme.Title,
             RuinStageTheme.Victory
         };
@@ -122,7 +118,7 @@ public static class RuinStageSmoke
             monotonicSunAltitude &&
             bossBaseline)
         {
-            GD.Print("[Smoke] PASS ruin stage theme progression (Tutorial -> FormalRoute -> FormalEncounter -> BossArena)");
+            GD.Print("[Smoke] PASS ruin stage theme progression (Tutorial -> FormalRoute -> FormalEncounter -> BossArena -> TowerApproach -> TowerThroneRoom)");
         }
         else
         {
@@ -152,12 +148,12 @@ public static class RuinStageSmoke
         bool layersOk = env.Theme == RuinStageTheme.BossArena &&
                         env.BackdropLayer.Layer == -10 &&
                         env.WorldDrawer.ZIndex == -2;
-        bool surfacesOk = HasMatchingSurfacesAndColliders(coreLoop, env, ExpectedCoreLoopRects);
+        bool surfacesOk = HasMatchingSurfacesAndColliders(coreLoop, env, Expected1280RoomRects);
         bool gatesOk = env.GetGateState("BossBoundary") == RuinGateState.Active &&
                        env.GetGateState("VictoryExit") == RuinGateState.Locked;
 
         if (layersOk && surfacesOk && gatesOk)
-            GD.Print("[Smoke] PASS CoreLoop RuinEnvironmentLayer (BossArena, zero legacy labels, 5 colliders, 2 gates)");
+            GD.Print("[Smoke] PASS CoreLoop RuinEnvironmentLayer (BossArena, zero legacy labels, 3 colliders, 2 gates)");
         else
             fail($"CoreLoop environment mismatch: layersOk={layersOk} surfacesOk={surfacesOk} gatesOk={gatesOk}");
     }
@@ -238,11 +234,37 @@ public static class RuinStageSmoke
             return true;
         });
 
+        bool approachOk = CheckMountedStage(host, "res://Scenes/TowerApproachEncounter.tscn", RuinStageTheme.TowerApproach, fail, stage =>
+        {
+            var formal = (FormalStage)stage;
+            var env = FindEnvironmentLayer(stage)!;
+            var encounter = stage.GetNode<LockGateEncounterController>("LockGateEncounter");
+            var roster = stage.GetNode<StageEnemyRoster>("EnemyRoster");
+            var player = stage.GetNode<PlayerController>("Player");
+            Rect2[] expectedRects = [..ExpectedFormalEncounterRects, new(530f, 384f, 220f, 24f)];
+            bool collidersOk = HasMatchingSurfacesAndColliders(stage, env, expectedRects);
+            bool gatesOk = encounter.TotalWaves == 4 && FindExitGateAtX(env, formal.ActiveExitGateX)?.State == RuinGateState.Locked;
+            encounter.InterWaveDelaySeconds = 0f;
+            for (int wave = 1; wave <= 4; wave++)
+            {
+                gatesOk &= encounter.CurrentWaveNumber == wave;
+                DefeatCurrentRosterEnemies(roster, player);
+                formal._Process(0.016);
+                var expectedGate = wave == 4 ? RuinGateState.Unlocked : RuinGateState.Locked;
+                gatesOk &= FindExitGateAtX(env, formal.ActiveExitGateX)?.State == expectedGate;
+            }
+
+            if (collidersOk && gatesOk && encounter.IsEncounterCleared)
+                return true;
+            fail($"TowerApproachEncounter mismatch: collidersOk={collidersOk} gatesOk={gatesOk} cleared={encounter.IsEncounterCleared}");
+            return false;
+        });
+
         previousCamera?.MakeCurrent();
 
-        if (verifiedTutorials == TutorialScenePaths.Length && formalRouteOk && formalEncounterOk)
+        if (verifiedTutorials == TutorialScenePaths.Length && formalRouteOk && formalEncounterOk && approachOk)
         {
-            GD.Print($"[Smoke] PASS {verifiedTutorials} tutorial stages + FormalRoute + FormalEncounter RuinEnvironmentLayer");
+            GD.Print($"[Smoke] PASS {verifiedTutorials} tutorial stages + FormalRoute + FormalEncounter + TowerApproachEncounter RuinEnvironmentLayer");
         }
     }
 

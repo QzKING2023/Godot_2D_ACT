@@ -27,6 +27,7 @@ public static partial class DirectionalCombatContractSmoke
         CheckPlayerProjectileDefenseIntegration(host, failures);
         CheckEnemyHitContextDirectionalMatrix(failures);
         CheckDecoupledBaseAndRuinGuardianContract(host, failures);
+        CheckPlayerFeelAndCombatLoopContracts(host, failures);
 
         if (failures.Count == 0)
         {
@@ -208,7 +209,7 @@ public static partial class DirectionalCombatContractSmoke
                 failures.Add($"player projectile normal block mismatch: res={blockRes} hp={hpAfterBlock}/{hpBefore} guard={guardAfterBlock}/{guardBefore}");
             }
 
-            // 3. Perfect block projectile -> reflected, zero damage, zero guard loss, no stagger, HUD reflect banner
+            // 3. Perfect block projectile -> reflected, zero damage, zero guard loss, no stagger, no HUD text banner
             player.ResetTo(new Vector2(260f, 537f));
             player._PhysicsProcess(0.05);
             windows.PerfectGuardSeconds = 0.5f;
@@ -226,7 +227,7 @@ public static partial class DirectionalCombatContractSmoke
                 !Mathf.IsEqualApprox(player.Hp, hpBefore) ||
                 !Mathf.IsEqualApprox(player.Guard, guardBefore) ||
                 lastCue is not { DeliveryKind: AttackDeliveryKind.Projectile, ProjectileReflected: true } ||
-                hud.CurrentEventBannerText != "完美格挡 · 弹丸弹反")
+                !string.IsNullOrEmpty(hud.CurrentEventBannerText))
             {
                 failures.Add($"player projectile perfect block reflect mismatch: res={reflectRes} cue={lastCue} banner='{hud.CurrentEventBannerText}'");
             }
@@ -396,6 +397,139 @@ public static partial class DirectionalCombatContractSmoke
         }
     }
 
+    private static void CheckPlayerFeelAndCombatLoopContracts(Node host, List<string> failures)
+    {
+        var stage = new SubViewport { World2D = new World2D(), Name = "PlayerFeelProbeViewport" };
+        var floor = new StaticBody2D
+        {
+            Position = new Vector2(260f, 580f),
+            CollisionLayer = CombatCollisionMasks.WorldGeometry,
+            CollisionMask = CombatCollisionMasks.None
+        };
+        floor.AddChild(new CollisionShape2D { Shape = new RectangleShape2D { Size = new Vector2(200f, 40f) } });
+
+        var windows = new CombatWindowConfig
+        {
+            AttackActiveSeconds = 0.08f,
+            AttackRecoverySeconds = 0.14f,
+            DodgeSeconds = 0.12f,
+            SkillSeconds = 0.12f,
+            SkillCooldownSeconds = 0.45f,
+            MercyInvulnerableSeconds = 0.28f,
+            InputBufferSeconds = 0.10f,
+            CoyoteTimeSeconds = 0.08f,
+            HitstunSeconds = 0.14f
+        };
+        var timeSlow = new TimeSlowConfig();
+        var player = new PlayerController
+        {
+            Name = "FeelProbePlayer",
+            Position = new Vector2(260f, 537f),
+            Windows = windows,
+            TimeSlow = timeSlow
+        };
+        stage.AddChild(floor);
+        stage.AddChild(player);
+        host.AddChild(stage);
+
+        try
+        {
+            // 1. Input buffer: dodge pressed 50ms before Hitstun unlock triggers on the first unlocked frame.
+            player.ResetTo(new Vector2(260f, 537f));
+            player._PhysicsProcess(0.05);
+            player.TryReceiveEnemyAttack(5f, BossAttackKind.Normal, out _);
+            OS.DelayMsec(90);
+            player.SampleInputs(false, false, dodgePressed: true, false, false, Vector2.Zero);
+            player._PhysicsProcess(0.016);
+            if (player.State != PlayerState.Hitstun)
+                failures.Add($"input buffer triggered dodge prematurely during hitstun: state={player.State}");
+            OS.DelayMsec(65);
+            player._PhysicsProcess(0.016);
+            if (player.State != PlayerState.Dodge)
+                failures.Add($"buffered dodge did not trigger on first unlocked frame: state={player.State}");
+
+            // 2. Coyote time: jump succeeds within 40ms of leaving floor, cannot double-jump, and expires after 80ms.
+            player.ResetTo(new Vector2(260f, 537f));
+            player._PhysicsProcess(0.05);
+            player.Position = new Vector2(500f, 537f);
+            player._PhysicsProcess(0.016);
+            OS.DelayMsec(40);
+            player.SampleInputs(jumpPressed: true, false, false, false, false, Vector2.Zero);
+            player._PhysicsProcess(0.016);
+            if (player.State != PlayerState.Jump || player.Velocity.Y >= -200f)
+                failures.Add($"coyote jump failed within 40ms: state={player.State} velY={player.Velocity.Y:0.0}");
+            float yVelAfterJump = player.Velocity.Y;
+            player.SampleInputs(jumpPressed: true, false, false, false, false, Vector2.Zero);
+            player._PhysicsProcess(0.016);
+            if (player.Velocity.Y <= yVelAfterJump)
+                failures.Add($"coyote jump allowed double jump in mid-air: prevY={yVelAfterJump:0.0} nextY={player.Velocity.Y:0.0}");
+
+            player.ResetTo(new Vector2(260f, 537f));
+            player._PhysicsProcess(0.05);
+            player.Position = new Vector2(500f, 537f);
+            player._PhysicsProcess(0.016);
+            OS.DelayMsec(95);
+            player.SampleInputs(jumpPressed: true, false, false, false, false, Vector2.Zero);
+            player._PhysicsProcess(0.016);
+            if (player.State == PlayerState.Jump || player.Velocity.Y < 0f)
+                failures.Add($"coyote jump still fired after 95ms: state={player.State} velY={player.Velocity.Y:0.0}");
+
+            // 3. Attack recovery cancel: dodge immediately cancels Attack during recovery window.
+            windows.AttackActiveSeconds = 0.06f;
+            windows.AttackRecoverySeconds = 0.25f;
+            player.ResetTo(new Vector2(260f, 537f));
+            player._PhysicsProcess(0.05);
+            player.SampleInputs(false, attackPressed: true, false, false, false, Vector2.Zero);
+            player._PhysicsProcess(0.016);
+            OS.DelayMsec(75);
+            player._PhysicsProcess(0.016);
+            if (player.State != PlayerState.Attack)
+                failures.Add($"attack did not remain in recovery window at 75ms: state={player.State}");
+            player.SampleInputs(false, false, dodgePressed: true, false, false, Vector2.Zero);
+            player._PhysicsProcess(0.016);
+            if (player.State != PlayerState.Dodge)
+                failures.Add($"dodge failed to cancel attack recovery immediately: state={player.State}");
+
+            // 4. Skill cooldown: prevents back-to-back skill invulnerability while SkillCooldownSeconds > 0.
+            windows.SkillSeconds = 0.08f;
+            windows.SkillCooldownSeconds = 0.45f;
+            player.ResetTo(new Vector2(260f, 537f));
+            player._PhysicsProcess(0.05);
+            player.SampleInputs(false, false, false, skillPressed: true, skillHeld: true, Vector2.Zero);
+            player.SampleInputs(false, false, false, skillPressed: false, skillHeld: false, Vector2.Zero);
+            player._PhysicsProcess(0.016);
+            if (player.State != PlayerState.Skill || player.IsSkillReady)
+                failures.Add($"skill failed to enter cooldown state: state={player.State} ready={player.IsSkillReady}");
+            OS.DelayMsec(95);
+            player._PhysicsProcess(0.016);
+            player.SampleInputs(false, false, false, skillPressed: true, skillHeld: true, Vector2.Zero);
+            player.SampleInputs(false, false, false, skillPressed: false, skillHeld: false, Vector2.Zero);
+            player._PhysicsProcess(0.016);
+            if (player.State == PlayerState.Skill || player.IsSkillReady || player.BuildDefenseSnapshot().IsInvulnerable)
+                failures.Add($"skill re-cast succeeded during cooldown: state={player.State} ready={player.IsSkillReady}");
+
+            // 5. Mercy i-frames: second projectile in same Hitstun frame is absorbed cleanly.
+            windows.HitstunSeconds = 0.30f;
+            windows.MercyInvulnerableSeconds = 0.28f;
+            player.ResetTo(new Vector2(260f, 537f));
+            player._PhysicsProcess(0.05);
+            float hpBefore = player.Hp;
+            bool firstDefended = player.TryReceiveEnemyAttack(15f, BossAttackKind.Normal, AttackDeliveryKind.Projectile, out AttackResolution firstRes);
+            bool secondDefended = player.TryReceiveEnemyAttack(15f, BossAttackKind.Normal, AttackDeliveryKind.Projectile, out AttackResolution secondRes);
+            if (firstDefended || firstRes.Result != DefenseResult.Hit || player.State != PlayerState.Hitstun ||
+                !secondDefended || secondRes.Result != DefenseResult.Invulnerable || secondRes.DamageToHp != 0f ||
+                !Mathf.IsEqualApprox(player.Hp, hpBefore - 15f))
+            {
+                failures.Add($"mercy i-frames mismatch: first={firstRes} second={secondRes} hp={player.Hp}/{hpBefore}");
+            }
+        }
+        finally
+        {
+            host.RemoveChild(stage);
+            stage.Free();
+        }
+    }
+
     private static void SendAction(string action, bool pressed)
     {
         using var inputEvent = new InputEventAction { Action = action, Pressed = pressed };
@@ -508,7 +642,9 @@ public static partial class DirectionalCombatContractSmoke
                 EnemyInitialDelaySeconds = 99f,
                 HitstunSeconds = 0.02f,
                 AttackActiveSeconds = 0.08f,
+                AttackRecoverySeconds = 0f,
                 SkillSeconds = 0.16f,
+                SkillCooldownSeconds = 0f,
                 SkillSpeed = 850f
             };
             var timeSlowConfig = new TimeSlowConfig();

@@ -73,6 +73,20 @@ if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
+Write-Host '[Verify] Building C# project in ExportRelease configuration (warnings as errors)...'
+& dotnet build $csproj -c ExportRelease --no-restore -warnaserror -nologo -v minimal
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "[Verify] FAIL: ExportRelease dotnet build exited with code $LASTEXITCODE"
+    exit $LASTEXITCODE
+}
+
+Write-Host '[Verify] Re-building default Debug configuration for headless smoke...'
+& dotnet build $csproj --no-restore -warnaserror -nologo -v minimal
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "[Verify] FAIL: Debug re-build exited with code $LASTEXITCODE"
+    exit $LASTEXITCODE
+}
+
 if (-not (Test-Path $godotConsole)) {
     Write-Error "[Verify] FAIL: Godot console binary not found at $godotConsole (override with GODOT_CONSOLE)"
     exit 1
@@ -196,5 +210,5 @@ if ($CheckIssues) {
     }
 }
 
-Write-Host '[Verify] PASS: clean 0-warning build + full headless smoke (ALL PASS, R reset & terminal flow).'
+Write-Host '[Verify] PASS: clean 0-warning Debug + ExportRelease builds + full headless smoke (ALL PASS, R reset & terminal flow).'
 exit 0

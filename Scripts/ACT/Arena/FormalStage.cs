@@ -16,11 +16,15 @@ public partial class FormalStage : Node2D
     public const float EncounterExitGateX = 1180f;
     public const float HighPlatformElevation = 96f;
     public const float HighPlatformTopY = FloorY - HighPlatformElevation;
+    public const float CenterPlatformElevation = 176f;
+    public const float CenterPlatformTopY = FloorY - CenterPlatformElevation;
     public static readonly Rect2 LeftHighPlatformRect = new(160f, HighPlatformTopY, 220f, 28f);
     public static readonly Rect2 RightHighPlatformRect = new(900f, HighPlatformTopY, 220f, 28f);
+    public static readonly Rect2 CenterHighPlatformRect = new(530f, CenterPlatformTopY, 220f, 24f);
     private const string ExitGateId = "Exit";
 
     [Export] public bool HasEnemy { get; set; }
+    [Export] public EncounterPreset EncounterPreset { get; set; } = EncounterPreset.Standard;
     [Export] public string NextScene { get; set; } = "res://Scenes/CoreLoop.tscn";
 
     public float ActiveExitGateX => HasEnemy ? EncounterExitGateX : RouteExitGateX;
@@ -33,13 +37,16 @@ public partial class FormalStage : Node2D
     private RuinEnvironmentLayer _environment = null!;
     private Camera2D _camera = null!;
     private bool _transitioning;
+    private bool _defeatReported;
 
     public override void _Ready()
     {
+        bool isTowerApproach = HasEnemy && EncounterPreset == EncounterPreset.TowerApproach;
         _environment = new RuinEnvironmentLayer
         {
             Name = "RuinEnvironment",
-            Theme = HasEnemy ? RuinStageTheme.FormalEncounter : RuinStageTheme.FormalRoute
+            Theme = isTowerApproach ? RuinStageTheme.TowerApproach
+                : HasEnemy ? RuinStageTheme.FormalEncounter : RuinStageTheme.FormalRoute
         };
         AddChild(_environment);
         _environment.AddFacetedStaticBody(this, new Rect2(0f, FloorY, 1280f, 160f));
@@ -47,8 +54,10 @@ public partial class FormalStage : Node2D
         _environment.AddFacetedStaticBody(this, new Rect2(1240f, 0f, 40f, 720f), drawLitTopEdge: false);
         if (HasEnemy)
         {
-            _environment.AddFacetedStaticBody(this, LeftHighPlatformRect, drawLitTopEdge: true);
-            _environment.AddFacetedStaticBody(this, RightHighPlatformRect, drawLitTopEdge: true);
+            _environment.AddFacetedStaticBody(this, LeftHighPlatformRect, drawLitTopEdge: true, oneWayCollision: isTowerApproach);
+            _environment.AddFacetedStaticBody(this, RightHighPlatformRect, drawLitTopEdge: true, oneWayCollision: isTowerApproach);
+            if (isTowerApproach)
+                _environment.AddFacetedStaticBody(this, CenterHighPlatformRect, drawLitTopEdge: true, oneWayCollision: true);
         }
         _environment.AddGate(ExitGateId, new Vector2(ActiveExitGateX, FloorY),
             HasEnemy ? RuinGateState.Locked : RuinGateState.Unlocked);
@@ -73,14 +82,17 @@ public partial class FormalStage : Node2D
             _roster,
             _timeSlow,
             _camera,
-            HasEnemy ? "锁门遭遇战 · 第 1/3 波" : "沿路线向右移动，抵达出口进入下一场景");
+            isTowerApproach ? "高塔前哨战 · 第 1/4 波"
+                : HasEnemy ? "锁门遭遇战 · 第 1/3 波" : "沿路线向右移动，抵达出口进入下一场景");
 
         if (HasEnemy)
         {
             _encounter = new LockGateEncounterController { Name = "LockGateEncounter" };
             AddChild(_encounter);
             _encounter.WaveChanged += OnEncounterWaveChanged;
-            _encounter.Initialize(this, _player, _roster);
+            if (isTowerApproach)
+                _encounter.InterWaveDelaySeconds = LockGateEncounterController.TowerApproachInterWaveDelaySeconds;
+            _encounter.Initialize(this, _player, _roster, EncounterPreset);
         }
     }
 
@@ -91,6 +103,12 @@ public partial class FormalStage : Node2D
 
         if (StageRuntimeWiring.HandleResetIfRequested(this, _timeSlow))
             return;
+
+        if (_player.IsDown && !_defeatReported)
+        {
+            _defeatReported = true;
+            _hud.ArenaMessage = StageRuntimeWiring.FormatDefeatMessage();
+        }
 
         _encounter?.Tick();
 
@@ -106,8 +124,7 @@ public partial class FormalStage : Node2D
             RunSession? session = GetNodeOrNull<RunSession>("/root/RunSession");
             if (HasEnemy)
             {
-                // Entering the Ruin Guardian boss arena after clearing the lock-gate encounter:
-                // restore full session health so CoreLoop begins with full HP, Guard, and TimeSlow.
+                // Start the next boss arena with full HP, Guard, and TimeSlow.
                 session?.Clear();
                 _timeSlow.Reset();
                 CleanupStageRuntime(detachEnemies: true);
@@ -129,7 +146,7 @@ public partial class FormalStage : Node2D
 
     private void OnEncounterWaveChanged(EncounterWaveChangedCue cue)
     {
-        if (_hud is null || !GodotObject.IsInstanceValid(_hud))
+        if (_hud is null || !GodotObject.IsInstanceValid(_hud) || _player.IsDown)
             return;
 
         _hud.ArenaMessage = cue.ObjectiveMessage;

@@ -127,7 +127,11 @@ public partial class CombatAudioController : Node
 
     public override void _Ready()
     {
+#if !EXPORTRELEASE
         _silent = DisplayServer.GetName() == "headless" || OS.GetEnvironment("ACT_SMOKE") == "1";
+#else
+        _silent = DisplayServer.GetName() == "headless";
+#endif
         ProceduralSfxBank.Prewarm();
         EnsurePool();
         Subscribe();

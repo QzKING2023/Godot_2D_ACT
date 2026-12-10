@@ -130,6 +130,25 @@ public static class HudFlowSmoke
                 failures.Add("'toggle_debug' missing F3 key binding");
         }
 
+        if (!InputMap.HasAction("reset_round"))
+        {
+            failures.Add("missing InputMap action 'reset_round'");
+        }
+        else
+        {
+            bool hasR = false;
+            bool hasBack = false;
+            foreach (InputEvent ev in InputMap.ActionGetEvents("reset_round"))
+            {
+                if (ev is InputEventKey k && (k.PhysicalKeycode == Key.R || k.Keycode == Key.R))
+                    hasR = true;
+                if (ev is InputEventJoypadButton b && b.ButtonIndex == JoyButton.Back)
+                    hasBack = true;
+            }
+            if (!hasR || !hasBack)
+                failures.Add($"'reset_round' binding incomplete (r={hasR}, back={hasBack})");
+        }
+
         // Verify ActInput edge helpers respond to action events cleanly.
         SendAction("pause", true);
         if (!ActInput.PausePressed())
@@ -242,7 +261,7 @@ public static class HudFlowSmoke
             failures.Add($"PauseMenuOverlay open/close state mismatch: open={pausedWhenOpen} scaleOpen={scaleRestoredOnOpen} close={unpausedOnClose} scaleClose={scaleRestoredOnClose}");
         }
 
-        // Verify all 8 Tutorial stages and Formal stages also attach PauseMenuOverlay
+        // Verify all 9 Tutorial stages and Formal stages also attach PauseMenuOverlay
         Camera2D? prevCam = coreLoop.GetViewport()?.GetCamera2D();
         foreach (string path in new[]
         {
@@ -252,10 +271,12 @@ public static class HudFlowSmoke
             "res://Scenes/Tutorial/Defense.tscn",
             "res://Scenes/Tutorial/Dodge.tscn",
             "res://Scenes/Tutorial/PerfectDefense.tscn",
+            "res://Scenes/Tutorial/DelayedArea.tscn",
             "res://Scenes/Tutorial/TimeSlow.tscn",
             "res://Scenes/Tutorial/Combat.tscn",
             "res://Scenes/FormalRoute.tscn",
             "res://Scenes/FormalEncounter.tscn",
+            "res://Scenes/TowerApproachEncounter.tscn",
             "res://Scenes/TowerThroneRoom.tscn"
         })
         {
@@ -367,15 +388,15 @@ public static class HudFlowSmoke
             if (probeHud.LastTimeLine != "time slow probe line")
                 failures.Add($"CombatHud.LastTimeLine mismatch: '{probeHud.LastTimeLine}'");
 
-            // 1. Perfect Block -> "完美格挡 · 震慑破势"
+            // 1. Perfect Block -> no HUD text banner (replaced by particle VFX in CombatFeedbackLayer)
             SendAction("block", true);
             probePlayer._Process(0.016);
             probePlayer._PhysicsProcess(0.016);
             probePlayer.TryReceiveEnemyAttack(15f, BossAttackKind.Normal, out _);
             SendAction("block", false);
             probePlayer._PhysicsProcess(0.016);
-            if (probeHud.CurrentEventBannerText != "完美格挡 · 震慑破势")
-                failures.Add($"CombatHud banner mismatch on PerfectBlocked: '{probeHud.CurrentEventBannerText}'");
+            if (!string.IsNullOrEmpty(probeHud.CurrentEventBannerText))
+                failures.Add($"CombatHud should not show text banner on PerfectBlocked, got '{probeHud.CurrentEventBannerText}'");
 
             // 2. Guard Break (after PerfectGuard window expires) -> "破防硬直"
             probeWindows.PerfectGuardSeconds = -0.1f;
@@ -388,14 +409,28 @@ public static class HudFlowSmoke
             if (probeHud.CurrentEventBannerText != "破防硬直")
                 failures.Add($"CombatHud banner mismatch on GuardBroken: '{probeHud.CurrentEventBannerText}'");
 
-            // 3. BreakGrab Hit -> "护盾击破"
+            // 3a. BreakGrab Hit while NOT blocking -> "破防受击"
             probePlayer.ResetTo(new Vector2(260f, 537f));
             probePlayer._PhysicsProcess(0.05);
             probePlayer.TryReceiveEnemyAttack(30f, BossAttackKind.BreakGrab, out _);
-            if (probeHud.CurrentEventBannerText != "护盾击破")
-                failures.Add($"CombatHud banner mismatch on BreakGrab Hit: '{probeHud.CurrentEventBannerText}'");
+            if (probeHud.CurrentEventBannerText != "破防受击")
+                failures.Add($"CombatHud banner mismatch on unblocked BreakGrab Hit: '{probeHud.CurrentEventBannerText}'");
 
-            // 4. Perfect Dodge -> "完美闪避 · 时缓充能"
+            // 3b. BreakGrab Hit while holding block -> "护盾击破"
+            probePlayer.ResetTo(new Vector2(260f, 537f));
+            probePlayer._PhysicsProcess(0.05);
+            SendAction("block", true);
+            probePlayer._Process(0.016);
+            probePlayer._PhysicsProcess(0.016);
+            probePlayer.TryReceiveEnemyAttack(30f, BossAttackKind.BreakGrab, out _);
+            SendAction("block", false);
+            probePlayer._PhysicsProcess(0.016);
+            if (probeHud.CurrentEventBannerText != "护盾击破")
+                failures.Add($"CombatHud banner mismatch on blocked BreakGrab Hit: '{probeHud.CurrentEventBannerText}'");
+
+            // 4. Perfect Dodge -> no HUD text banner (replaced by particle VFX in CombatFeedbackLayer)
+            var dodgeHud = new CombatHud { Name = "ProbeDodgeHud", Player = probePlayer, Enemy = null, TimeSlow = probeTime };
+            probeHost.AddChild(dodgeHud);
             probePlayer.ResetTo(new Vector2(260f, 537f));
             probePlayer._PhysicsProcess(0.05);
             SendAction("dodge", true);
@@ -403,8 +438,28 @@ public static class HudFlowSmoke
             probePlayer._PhysicsProcess(0.016);
             probePlayer.TryReceiveEnemyAttack(30f, BossAttackKind.BreakGrab, out _);
             SendAction("dodge", false);
-            if (probeHud.CurrentEventBannerText != "完美闪避 · 时缓充能")
-                failures.Add($"CombatHud banner mismatch on PerfectDodged: '{probeHud.CurrentEventBannerText}'");
+            if (!string.IsNullOrEmpty(dodgeHud.CurrentEventBannerText))
+                failures.Add($"CombatHud should not show text banner on PerfectDodged, got '{dodgeHud.CurrentEventBannerText}'");
+
+            // 5. TowerAdjudicatorBoss Phase 2 overload pulse -> "高塔裁决者 · 过载二阶段"
+            var towerWindows = new CombatWindowConfig { BossSpawnSeconds = 0f, EnemyInitialDelaySeconds = 99f };
+            var towerBoss = new TowerAdjudicatorBoss
+            {
+                Name = "ProbeTowerBoss",
+                Position = new Vector2(800f, 510f),
+                Windows = towerWindows
+            };
+            var towerRoster = new StageEnemyRoster { Name = "ProbeTowerRoster" };
+            probeHost.AddChild(towerBoss);
+            probeHost.AddChild(towerRoster);
+            towerBoss.Bind(probePlayer, towerWindows);
+            towerRoster.BindTimeSlow(probeTime);
+            towerRoster.Register(towerBoss);
+            probeHud.EnemyRoster = towerRoster;
+            towerBoss._PhysicsProcess(0.016);
+            towerBoss.TakeDamage(25f);
+            if (probeHud.CurrentEventBannerText != "高塔裁决者 · 过载二阶段")
+                failures.Add($"CombatHud overload banner mismatch for TowerAdjudicatorBoss: '{probeHud.CurrentEventBannerText}'");
 
             // Ensure QueueRedraw executes cleanly with Enemy == null & DebugOverlayVisible toggles
             probeHud.DebugOverlayVisible = false;
@@ -486,11 +541,63 @@ public static class HudFlowSmoke
             }
         }
 
+        // 1b. Tutorial keybind prompts & goal copy hot-reload live between KeyboardMouse and Gamepad.
+        var timeSlowPacked = GD.Load<PackedScene>("res://Scenes/Tutorial/TimeSlow.tscn");
+        if (timeSlowPacked is null)
+        {
+            failures.Add("failed to load res://Scenes/Tutorial/TimeSlow.tscn for device hot-reload check");
+        }
+        else
+        {
+            ActInput.SetActiveDevice(InputDeviceKind.KeyboardMouse);
+            Node stage = timeSlowPacked.Instantiate();
+            coreLoop.AddChild(stage);
+            try
+            {
+                var hud = stage.GetNodeOrNull<CombatHud>("HUDLayer/HUD");
+                if (hud is null || hud.KeyPrompts.Count == 0)
+                {
+                    failures.Add("TimeSlow tutorial missing HUD key prompts");
+                }
+                else
+                {
+                    string kbBadge = hud.ResolvePromptBadgeText(hud.KeyPrompts[0]);
+                    string kbGoal = hud.ArenaMessage;
+                    hud._Input(new InputEventJoypadButton { Pressed = true, ButtonIndex = JoyButton.A });
+                    string padBadge = hud.ResolvePromptBadgeText(hud.KeyPrompts[0]);
+                    string padGoal = hud.ArenaMessage;
+
+                    // Passive mouse motion must not override an active gamepad player.
+                    hud._Input(new InputEventMouseMotion { Relative = new Vector2(12f, 0f) });
+                    InputDeviceKind afterMouseMove = hud.ActivePromptDevice;
+
+                    hud._Input(new InputEventKey { Pressed = true, PhysicalKeycode = Key.D });
+                    string backToKbBadge = hud.ResolvePromptBadgeText(hud.KeyPrompts[0]);
+                    string backToKbGoal = hud.ArenaMessage;
+
+                    if (kbBadge != "按住 Q" || !kbGoal.Contains('Q') ||
+                        padBadge != "按住 LB" || !padGoal.Contains("LB", StringComparison.Ordinal) ||
+                        afterMouseMove != InputDeviceKind.Gamepad ||
+                        backToKbBadge != "按住 Q" || !backToKbGoal.Contains('Q'))
+                    {
+                        failures.Add($"input device prompt hot-reload mismatch: kb='{kbBadge}'/'{kbGoal}' pad='{padBadge}'/'{padGoal}' afterMove={afterMouseMove} back='{backToKbBadge}'");
+                    }
+                }
+            }
+            finally
+            {
+                ActInput.SetActiveDevice(InputDeviceKind.KeyboardMouse);
+                coreLoop.RemoveChild(stage);
+                stage.Free();
+            }
+        }
+
         // 2. TutorialStage and FormalStage wire F3 logs (CombatFeedback/StateChanged), TimeResourceRefund, and tiered HUD (no boss bar on non-boss stages).
         foreach (string path in new[]
         {
             "res://Scenes/Tutorial/Combat.tscn",
             "res://Scenes/FormalEncounter.tscn",
+            "res://Scenes/TowerApproachEncounter.tscn",
             "res://Scenes/TowerThroneRoom.tscn"
         })
         {

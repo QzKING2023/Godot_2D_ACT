@@ -4,9 +4,9 @@
 
 ## 玩法与视听概览
 
-- **完整流程（14 个场景）**：
-  - `Scenes/Title.tscn` 标题页 → 8 关教学（移动 / 攻击 / 技能 / 格挡 / 闪避 / 完美防御 / 时缓 / 实战）→ `FormalRoute` → `FormalEncounter` → `CoreLoop` 巨构核心（遗迹守卫）→ `TowerThroneRoom` 高塔王座厅（高塔裁决者）→ `Victory` 通关结算页。
-  - 击败遗迹守卫后穿过出口，以满生命、满格挡值和满时缓资源进入高塔王座厅。击败高塔裁决者后穿过王座出口门柱即可通关。
+- **完整流程（16 个场景）**：
+  - `Scenes/Title.tscn` 标题页 → **9 关教学**（移动 / 攻击 / 技能 / 格挡 / 闪避 / 完美防御 / **延迟范围** / 时缓 / 实战）→ `FormalRoute` → `FormalEncounter`（3 波锁门遭遇战）→ `CoreLoop` 巨构核心（遗迹守卫）→ `TowerApproachEncounter` 高塔前哨战（4 波立体混编遭遇战）→ `TowerThroneRoom` 高塔王座厅（高塔裁决者）→ `Victory` 通关结算页。
+  - 击败遗迹守卫后穿过出口，以满生命、满格挡值和满时缓资源进入高塔前哨战（`TowerApproachEncounter`），清剿 4 波立体混编敌兵后即可踏入高塔王座厅挑战高塔裁决者；击败高塔裁决者后穿过王座出口门柱即可通关。
   - 标题页可选择「挑战遗迹守卫」或「直面高塔裁决者」，直接以满状态开战。结算页选择「再战 Boss」或按 `R` 可重返高塔王座厅。
 - **双首领**：遗迹守卫以双阶段过载守住巨构核心。高塔裁决者以架刃、飞刃和地面危险物展开两阶段剑斗，削空架势可创造输出窗口。
 - **三类 Boss 攻击前摇信号与应对**：
@@ -31,7 +31,7 @@
 | 时缓视觉场 | `Q`（按住） | `LB`（按住） | 开启 `0.35x` 慢放（消耗时缓能量，松开或耗尽恢复） |
 | 方向位移技能 | `K`（按住 / 配合方向） | `Y` | 穿刺位移攻击，可穿越破防抓取范围 |
 | 暂停菜单 | `Esc` | `Start` | 打开暂停浮层（继续 / 重置当前关 / 返回标题） |
-| 重置当前关 | `R` | — | 立即重置当前场景与状态 |
+| 重置当前关 | `R` | `View` (`Back`) | 立即重置当前场景与状态 |
 | 调试覆盖层 | `F3` | — | 开关左上角状态机与战斗事件调试面板（默认关闭） |
 
 ### 菜单导航（标题页 / 暂停菜单 / 胜利页）
@@ -51,7 +51,7 @@ dotnet restore "ACT Spike.csproj"
 # 0 警告编译校验
 dotnet build "ACT Spike.csproj" --no-restore -warnaserror
 
-# 完整自动化验收门（0 警告构建 + ACT_SMOKE=1 全链路 headless 烟测）
+# 完整自动化验收门（Debug + ExportRelease 双配置 0 警告构建 + ACT_SMOKE=1 全链路 headless 烟测）
 powershell -ExecutionPolicy Bypass -File verify.ps1
 ```
 
@@ -65,7 +65,7 @@ Remove-Item Env:ACT_SMOKE
 
 ## Windows 独立导出
 
-仓库已包含 `export_presets.cfg`（预设 `"Windows Desktop"`，`x86_64`，GUI 预设默认输出至 `.builds/ACT_Spike.exe`；`.builds/` 与 `build/` 均已加入 `.gitignore`）。
+仓库已包含 `export_presets.cfg`（预设 `"Windows Desktop"`，`x86_64`；`.builds/` 与 `build/` 均已加入 `.gitignore`）。`Tests/Smoke/` 下的全部烟测代码在 `ExportRelease` 构建配置与导出阶段自动裁剪隔离（`ACT Spike.csproj` 排除 `Tests\**\*.cs`、`#if !EXPORTRELEASE` 剥离 `ACT_SMOKE` 钩子、`export_presets.cfg` 排除 `Tests/` 且关闭调试符号 `dotnet/include_debug_symbols=false`）。
 
 1. **安装匹配的导出模板**：确保安装与引擎版本 **`4.5.1.stable.mono.official.f62fdbde1`** 完全匹配的 Godot 4.5.1 Mono 导出模板（`.tpz` 可在 Godot 编辑器内通过「编辑器 → 管理导出模板 → 从文件安装」导入，或解压至 `%APPDATA%\Godot\export_templates\4.5.1.stable.mono\`）。
 2. **执行导出**（可导出至预设默认路径或显式指定目录，如 `build/windows/ACT_Spike.exe`）：

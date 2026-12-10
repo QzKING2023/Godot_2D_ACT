@@ -89,6 +89,12 @@ public partial class PauseMenuOverlay : CanvasLayer
             _canvas.QueueRedraw();
     }
 
+    public override void _Input(InputEvent @event)
+    {
+        if (ActInput.ObserveInputEvent(@event) && Visible)
+            _canvas.QueueRedraw();
+    }
+
     public override void _UnhandledInput(InputEvent @event)
     {
         if (!Visible || Engine.GetProcessFrames() == _openedFrame) return;
@@ -120,6 +126,7 @@ public partial class PauseMenuOverlay : CanvasLayer
         _pendingDeferredResume = false;
         _openedFrame = Engine.GetProcessFrames();
         _menu.ResetSelection(0);
+        CombatClock.SetPaused(true);
         if (_timeSlow is not null && GodotObject.IsInstanceValid(_timeSlow))
             _timeSlow.SetPaused(true);
         else
@@ -146,6 +153,7 @@ public partial class PauseMenuOverlay : CanvasLayer
             TimeSlowManager.EnsureNormalScale();
         if (IsInsideTree())
             GetTree().Paused = false;
+        CombatClock.SetPaused(false);
     }
 
     public override void _ExitTree()
@@ -153,6 +161,7 @@ public partial class PauseMenuOverlay : CanvasLayer
         TimeSlowManager.EnsureNormalScale();
         if (GetTree() is { } tree)
             tree.Paused = false;
+        CombatClock.SetPaused(false);
     }
 
     private void RequestResume()
@@ -215,8 +224,11 @@ public partial class PauseMenuOverlay : CanvasLayer
 
         _menu.DrawOptions(_canvas, font, OptionLayout.RectAt, fontSize: 19, skew: 10f);
 
+        string pauseHint = ActInput.ActiveDevice == InputDeviceKind.Gamepad
+            ? "左摇杆 / 方向键 选择   A 确认   B / Start 继续"
+            : "W / S 选择   Enter / Space / J 确认   Esc 继续";
         _canvas.DrawString(font, new Vector2(p.X + 22f, p.Y + h - 22f),
-            "W / S 选择   Enter / J / A 确认   Esc / B 继续",
+            pauseHint,
             HorizontalAlignment.Left, -1, 13, RuinGeometryPalette.HudTextLight with { A = 0.7f });
     }
 }

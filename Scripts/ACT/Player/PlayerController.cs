@@ -40,6 +40,7 @@ public partial class PlayerController : CharacterBody2D
     public float Guard { get; private set; }
     public bool IsDown { get; private set; }
     public int Facing { get; private set; } = 1;
+    public bool IsSkillReady => Now >= _skillCooldownEndsAt;
     public PlayerVisual Visual { get; private set; } = null!;
 
     /// <summary>Short human-readable combat feedback line (HUD + debug log).</summary>
@@ -60,8 +61,11 @@ public partial class PlayerController : CharacterBody2D
     private readonly HashSet<EnemyController> _swingHit = new();
     private readonly List<PendingSkillContact> _pendingSkillContacts = new();
 
-    // Input latches (edges captured in _Process, consumed in _PhysicsProcess).
-    private bool _jumpQueued, _attackQueued, _dodgeQueued, _skillQueued;
+    // Input buffers (edges captured in _Process with timestamps, consumed in _PhysicsProcess).
+    private float _jumpBufferedUntil = -10f;
+    private float _attackBufferedUntil = -10f;
+    private float _dodgeBufferedUntil = -10f;
+    private float _skillBufferedUntil = -10f;
     private bool _skillCharging;
     private Vector2 _skillAim;
     private Vector2 _skillStartPosition;
@@ -71,15 +75,19 @@ public partial class PlayerController : CharacterBody2D
     private Vector2 _moveAxis;
 
     // Real-timestamp bookkeeping for perfect windows and state timers.
-    private float Now => Time.GetTicksMsec() / 1000f;
+    private float Now => CombatClock.UnscaledNowSeconds;
     private float _stateEndsAt;
+    private float _attackActiveEndsAt = -10f;
+    private float _skillCooldownEndsAt = -10f;
     private float _dodgeStartedAt = -10f;
     private float _blockHeldSince = -10f;
     private float _invulnerableUntil = -10f;
+    private float _mercyInvulnerableUntil = -10f;
+    private float _lastOnFloorAt = -10f;
     private float _externalPushVelocityX;
     private float _externalPushDuration = 0.001f;
     private float _externalPushEndsAt = -10f;
-    private ulong _lastReportedEventMsec;
+    private ulong? _lastReportedEventMsec;
     private bool _blockWasHeld;
     private bool _wasOnFloor = true;
 
@@ -134,20 +142,42 @@ public partial class PlayerController : CharacterBody2D
 
     public override void _Process(double delta)
     {
-        if (ActInput.JumpPressed()) _jumpQueued = true;
-        if (ActInput.AttackPressed()) _attackQueued = true;
-        if (ActInput.DodgePressed()) _dodgeQueued = true;
-        _moveAxis = ActInput.MoveAxis();
+        SampleInputs(
+            ActInput.JumpPressed(),
+            ActInput.AttackPressed(),
+            ActInput.DodgePressed(),
+            ActInput.SkillPressed(),
+            ActInput.SkillHeld(),
+            ActInput.MoveAxis());
+    }
+
+    internal void SampleInputs(
+        bool jumpPressed,
+        bool attackPressed,
+        bool dodgePressed,
+        bool skillPressed,
+        bool skillHeld,
+        Vector2 moveAxis)
+    {
+        float now = Now;
+        float bufferUntil = Windows.InputBufferSeconds <= 0f
+            ? now
+            : now + Mathf.Max(0.02f, Windows.InputBufferSeconds);
+
+        if (jumpPressed) _jumpBufferedUntil = bufferUntil;
+        if (attackPressed) _attackBufferedUntil = bufferUntil;
+        if (dodgePressed) _dodgeBufferedUntil = bufferUntil;
+        _moveAxis = moveAxis;
 
         // Y is a release-to-cast skill: hold it to aim, then release to launch.
-        if (ActInput.SkillPressed()) _skillCharging = true;
+        if (skillPressed) _skillCharging = true;
         if (_skillCharging)
         {
             _skillAim = _moveAxis;
             UpdateSkillAimIndicator();
-            if (!ActInput.SkillHeld())
+            if (!skillHeld)
             {
-                _skillQueued = true;
+                _skillBufferedUntil = bufferUntil;
                 _skillCharging = false;
                 _skillAimIndicator.Visible = false;
             }
@@ -163,7 +193,7 @@ public partial class PlayerController : CharacterBody2D
         var dt = (float)delta;
         var now = Now;
         ConsumeLatches(now, dt);
-        ApplyGravityAndMove(dt);
+        ApplyGravityAndMove(dt, now);
         TickTimers(now, dt);
         ApplyHitboxPolling(now);
     }
@@ -174,11 +204,14 @@ public partial class PlayerController : CharacterBody2D
     {
         if (IsDown)
         {
-            _jumpQueued = _attackQueued = _dodgeQueued = _skillQueued = false;
+            ClearInputBuffers();
             _skillCharging = false;
             _skillAimIndicator.Visible = false;
             return;
         }
+
+        if (IsOnFloor())
+            _lastOnFloorAt = now;
 
         if (_moveAxis.X != 0) Facing = _moveAxis.X > 0 ? 1 : -1;
 
@@ -188,59 +221,104 @@ public partial class PlayerController : CharacterBody2D
         bool locked = State is PlayerState.Hitstun or PlayerState.Attack
             or PlayerState.Dodge or PlayerState.Skill;
 
-        if (locked || now < _stateEndsAt)
+        if (State == PlayerState.Attack && now >= _attackActiveEndsAt)
+            _attackHitbox.Monitoring = false;
+
+        if (locked && now >= _stateEndsAt)
         {
-            if (locked && now >= _stateEndsAt)
+            if (State == PlayerState.Attack)
+                _attackHitbox.Monitoring = false;
+            else if (State == PlayerState.Dodge)
+                Velocity = _dodgeStartedInAir
+                    ? new Vector2(_dodgeDirection * MoveSpeed, 0f)
+                    : Vector2.Zero;
+            else if (State == PlayerState.Skill)
             {
-                if (State == PlayerState.Dodge)
-                    Velocity = _dodgeStartedInAir
-                        ? new Vector2(_dodgeDirection * MoveSpeed, 0f)
-                        : Vector2.Zero;
-                else if (State == PlayerState.Skill)
-                {
-                    FlushPendingSkillContacts();
-                    _attackHitbox.Monitoring = false;
-                    Velocity = Vector2.Zero;
-                }
-                SetState(IsOnFloor() ? PlayerState.Idle : PlayerState.Jump, "action window ended");
+                FlushPendingSkillContacts();
+                _attackHitbox.Monitoring = false;
+                Velocity = Vector2.Zero;
+            }
+            SetState(IsOnFloor() ? PlayerState.Idle : PlayerState.Jump, "action window ended");
+            locked = false;
+        }
+
+        bool inAttackRecovery = State == PlayerState.Attack && now >= _attackActiveEndsAt && now < _stateEndsAt;
+        bool canCoyoteJump = State != PlayerState.Jump && now - _lastOnFloorAt <= Windows.CoyoteTimeSeconds;
+        bool actionStarted = false;
+
+        if (!locked)
+        {
+            if (now <= _skillBufferedUntil && IsSkillReady)
+            {
+                _skillBufferedUntil = -10f;
+                BeginSkill(now);
+                actionStarted = true;
+            }
+            else if (now <= _dodgeBufferedUntil)
+            {
+                _dodgeBufferedUntil = -10f;
+                BeginDodge(now);
+                actionStarted = true;
+            }
+            else if (now <= _attackBufferedUntil)
+            {
+                _attackBufferedUntil = -10f;
+                BeginAttack(now);
+                actionStarted = true;
+            }
+            else if (now <= _jumpBufferedUntil && (IsOnFloor() || canCoyoteJump))
+            {
+                _jumpBufferedUntil = -10f;
+                _lastOnFloorAt = -10f;
+                Velocity = Velocity with { Y = JumpVelocity };
+                SetState(PlayerState.Jump, "jump");
+                actionStarted = true;
             }
         }
-        else if (_skillQueued)
+        else if (inAttackRecovery)
         {
-            BeginSkill(now);
-        }
-        else if (_dodgeQueued)
-        {
-            BeginDodge(now);
-        }
-        else if (_attackQueued)
-        {
-            BeginAttack(now);
-        }
-        else if (_jumpQueued && IsOnFloor())
-        {
-            Velocity = Velocity with { Y = JumpVelocity };
-            SetState(PlayerState.Jump, "jump");
+            if (now <= _skillBufferedUntil && IsSkillReady)
+            {
+                _skillBufferedUntil = -10f;
+                BeginSkill(now);
+                actionStarted = true;
+            }
+            else if (now <= _dodgeBufferedUntil)
+            {
+                _dodgeBufferedUntil = -10f;
+                BeginDodge(now);
+                actionStarted = true;
+            }
         }
 
         // Block is a hold state; track when the hold began (perfect-window anchor).
-        if (blockHeld && !locked && State is PlayerState.Idle or PlayerState.Move)
+        bool canEnterBlock = !actionStarted &&
+                             (State is PlayerState.Idle or PlayerState.Move || inAttackRecovery);
+        if (blockHeld && canEnterBlock)
         {
+            if (State == PlayerState.Attack)
+            {
+                _attackHitbox.Monitoring = false;
+                _pendingSkillContacts.Clear();
+                _stateEndsAt = -10f;
+            }
             if (!_blockWasHeld) _blockHeldSince = now;
             SetState(PlayerState.Block, "block held");
         }
-        else if (State == PlayerState.Block && (!blockHeld || now < _stateEndsAt))
+        else if (State == PlayerState.Block && !blockHeld)
         {
             SetState(IsOnFloor() ? PlayerState.Idle : PlayerState.Jump, "block released");
         }
         _blockWasHeld = blockHeld;
 
-        _jumpQueued = _attackQueued = _dodgeQueued = _skillQueued = false;
+        if (Windows.InputBufferSeconds <= 0f)
+            ClearInputBuffers();
     }
 
     private void BeginAttack(float now)
     {
-        _stateEndsAt = now + Windows.AttackActiveSeconds;
+        _attackActiveEndsAt = now + Windows.AttackActiveSeconds;
+        _stateEndsAt = _attackActiveEndsAt + Mathf.Max(0f, Windows.AttackRecoverySeconds);
         _swingHit.Clear();
         _pendingSkillContacts.Clear();
         _attackHitbox.Position = new Vector2(Facing * 55f, 0);
@@ -255,6 +333,8 @@ public partial class PlayerController : CharacterBody2D
 
     private void BeginDodge(float now)
     {
+        _attackHitbox.Monitoring = false;
+        _pendingSkillContacts.Clear();
         _stateEndsAt = now + Windows.DodgeSeconds;
         _dodgeStartedAt = now;
         _invulnerableUntil = now + Windows.DodgeSeconds;
@@ -278,6 +358,7 @@ public partial class PlayerController : CharacterBody2D
     private void BeginSkill(float now)
     {
         _stateEndsAt = now + Windows.SkillSeconds;
+        _skillCooldownEndsAt = _stateEndsAt + Mathf.Max(0f, Windows.SkillCooldownSeconds);
         _invulnerableUntil = now + Windows.SkillSeconds;
         Vector2 dir = _skillAim.LengthSquared() > 0.15f
             ? _skillAim.Normalized()
@@ -326,25 +407,18 @@ public partial class PlayerController : CharacterBody2D
         Velocity = Velocity with { X = velocityX };
     }
 
-    private void ApplyGravityAndMove(float dt)
+    private void ApplyGravityAndMove(float dt, float now)
     {
-        float now = Now;
+        float timeScale = Mathf.Clamp((float)Engine.TimeScale, 0.05f, 1f);
+        float invScale = 1f / timeScale;
+        float playerDt = dt * invScale;
         bool externalPushActive = now < _externalPushEndsAt &&
                                   State is not (PlayerState.Dodge or PlayerState.Skill);
-
-        // While Y is held for aiming, freeze controllable movement in place unless externally pushed.
-        // Direction sampling and the aim indicator continue in _Process.
-        if (!externalPushActive && _skillCharging && IsOnFloor()
-            && State is (PlayerState.Idle or PlayerState.Move or PlayerState.Block))
-        {
-            Velocity = Vector2.Zero;
-            return;
-        }
 
         if (State == PlayerState.Dodge)
             Velocity = Velocity with { Y = 0f };
         else if (State != PlayerState.Skill && !IsOnFloor())
-            Velocity = Velocity with { Y = Velocity.Y + Gravity * dt };
+            Velocity = Velocity with { Y = Velocity.Y + Gravity * playerDt };
 
         if (externalPushActive)
         {
@@ -361,24 +435,32 @@ public partial class PlayerController : CharacterBody2D
                 case PlayerState.Attack:
                 case PlayerState.Hitstun:
                 case PlayerState.Block:
-                    Velocity = Velocity with { X = Mathf.MoveToward(Velocity.X, 0, Acceleration * dt) };
+                    Velocity = Velocity with { X = Mathf.MoveToward(Velocity.X, 0, Acceleration * playerDt) };
                     break;
                 default:
-                    // Ground movement is direct. In the air, preserve the launch
-                    // vector until a dodge or skill explicitly changes it.
+                    // Ground movement is direct (slowed while holding K aim). In the air, preserve
+                    // the launch vector until a dodge or skill explicitly changes it.
                     if (IsOnFloor())
-                        Velocity = Velocity with { X = _moveAxis.X * MoveSpeed };
-                    if (State == PlayerState.Jump && IsOnFloor())
-                        SetState(Mathf.Abs(Velocity.X) > 10f ? PlayerState.Move : PlayerState.Idle, "landed");
-                    else if (State == PlayerState.Idle && Mathf.Abs(Velocity.X) > 10f)
+                    {
+                        float speedScale = _skillCharging ? 0.25f : 1f;
+                        Velocity = Velocity with { X = _moveAxis.X * MoveSpeed * speedScale };
+                    }
+                    if (State == PlayerState.Idle && Mathf.Abs(Velocity.X) > 10f)
                         SetState(PlayerState.Move, "moving");
                     else if (State == PlayerState.Move && Mathf.Abs(Velocity.X) <= 10f && _moveAxis.X == 0)
                         SetState(PlayerState.Idle, "stopped");
                     break;
             }
         }
+        Vector2 logicalVelocity = Velocity;
+        Velocity = logicalVelocity * invScale;
         MoveAndSlide();
+        Velocity = Velocity / invScale;
         bool onFloor = IsOnFloor();
+        if (onFloor && !(State == PlayerState.Jump && Velocity.Y < 0f))
+            _lastOnFloorAt = now;
+        if (State == PlayerState.Jump && onFloor && Velocity.Y >= 0f)
+            SetState(Mathf.Abs(Velocity.X) > 10f ? PlayerState.Move : PlayerState.Idle, "landed");
         if (!_wasOnFloor && onFloor)
             Landed?.Invoke(GlobalPosition);
         _wasOnFloor = onFloor;
@@ -386,13 +468,18 @@ public partial class PlayerController : CharacterBody2D
 
     private void TickTimers(float now, float dt)
     {
-        if (now >= _stateEndsAt && _attackHitbox.Monitoring &&
-            State is PlayerState.Attack or PlayerState.Skill)
+        float timeScale = Mathf.Clamp((float)Engine.TimeScale, 0.05f, 1f);
+        float invScale = 1f / timeScale;
+        float playerDt = dt * invScale;
+        if (_attackHitbox.Monitoring &&
+            ((State == PlayerState.Attack && now >= _attackActiveEndsAt) ||
+             (State == PlayerState.Skill && now >= _stateEndsAt) ||
+             State is not (PlayerState.Attack or PlayerState.Skill)))
         {
             _attackHitbox.Monitoring = false; // active window over
         }
         if (State != PlayerState.Block)
-            Guard = Mathf.Min(MaxGuard, Guard + GuardRegenPerSecond * dt);
+            Guard = Mathf.Min(MaxGuard, Guard + GuardRegenPerSecond * playerDt);
     }
 
     private void ApplyHitboxPolling(float now)
@@ -549,7 +636,8 @@ public partial class PlayerController : CharacterBody2D
             DodgeStartedAtSec: _dodgeStartedAt,
             IsBlocking: State == PlayerState.Block,
             BlockHeldSinceSec: _blockHeldSince,
-            IsInvulnerable: now < _invulnerableUntil && State == PlayerState.Skill,
+            IsInvulnerable: (now < _invulnerableUntil && State == PlayerState.Skill) ||
+                            (State == PlayerState.Hitstun && !IsDown && now < _mercyInvulnerableUntil),
             NowSec: now);
     }
 
@@ -581,7 +669,7 @@ public partial class PlayerController : CharacterBody2D
         var snapshot = BuildDefenseSnapshot();
         resolution = CombatResolver.Resolve(snapshot, incomingDamage, Windows, TimeSlow, attackKind, deliveryKind,
             guardDamageMultiplier, staggersOnPerfectBlock);
-        ApplyResolution(incomingDamage, attackKind, deliveryKind, resolution);
+        ApplyResolution(incomingDamage, attackKind, deliveryKind, resolution, snapshot.IsBlocking);
         return resolution.Result != DefenseResult.Hit; // false = clean hit landed
     }
 
@@ -589,7 +677,8 @@ public partial class PlayerController : CharacterBody2D
         float incomingDamage,
         BossAttackKind attackKind,
         AttackDeliveryKind deliveryKind,
-        in AttackResolution resolution)
+        in AttackResolution resolution,
+        bool wasBlocking)
     {
         bool guardBroken = false;
         switch (resolution.Result)
@@ -602,7 +691,7 @@ public partial class PlayerController : CharacterBody2D
                 EmitFeedback("dodged");
                 break;
             case DefenseResult.Invulnerable:
-                EmitFeedback("skill i-frames");
+                EmitFeedback(State == PlayerState.Hitstun ? "hitstun mercy i-frames" : "skill i-frames");
                 break;
             case DefenseResult.PerfectBlocked:
                 EmitFeedback(resolution.ProjectileReflected
@@ -625,6 +714,8 @@ public partial class PlayerController : CharacterBody2D
             default:
                 Hp = Mathf.Max(0, Hp - resolution.DamageToHp);
                 EnterHitstun($"hit -{resolution.DamageToHp:0}");
+                if (!IsDown)
+                    _mercyInvulnerableUntil = Now + Mathf.Max(0f, Windows.MercyInvulnerableSeconds);
                 break;
         }
 
@@ -640,7 +731,8 @@ public partial class PlayerController : CharacterBody2D
             DeliveryKind: deliveryKind,
             ProjectileReflected: resolution.ProjectileReflected,
             IsBladeClash: resolution.Result == DefenseResult.PerfectBlocked && deliveryKind == AttackDeliveryKind.Melee &&
-                !resolution.EnemyStaggered));
+                !resolution.EnemyStaggered,
+            WasBlocking: wasBlocking));
     }
 
     private void EnterHitstun(string reason)
@@ -652,7 +744,8 @@ public partial class PlayerController : CharacterBody2D
         if (Hp <= 0 && !IsDown)
         {
             IsDown = true;
-            EmitFeedback("PLAYER DOWN - press R to reset");
+            _mercyInvulnerableUntil = -10f;
+            EmitFeedback("PLAYER DOWN");
         }
     }
 
@@ -660,16 +753,8 @@ public partial class PlayerController : CharacterBody2D
     {
         Position = position;
         Velocity = Vector2.Zero;
-        Hp = MaxHp; Guard = MaxGuard;
-        IsDown = false;
-        _attackHitbox.Monitoring = false;
-        _swingHit.Clear();
-        _pendingSkillContacts.Clear();
-        _stateEndsAt = -10f;
-        _invulnerableUntil = -10f;
-        _externalPushVelocityX = 0f;
-        _externalPushEndsAt = -10f;
-        _jumpQueued = _attackQueued = _dodgeQueued = _skillQueued = _skillCharging = false;
+        Hp = MaxHp;
+        ResetTransientCombatState();
         _wasOnFloor = true;
         SetState(PlayerState.Idle, "round reset");
     }
@@ -677,19 +762,44 @@ public partial class PlayerController : CharacterBody2D
     public void RestoreHp(float hp)
     {
         Hp = Mathf.Clamp(hp, 1f, MaxHp);
+        ResetTransientCombatState();
+        SetState(PlayerState.Idle, "scene transition");
+    }
+
+    private void ResetTransientCombatState()
+    {
         Guard = MaxGuard;
         IsDown = false;
         _attackHitbox.Monitoring = false;
         _swingHit.Clear();
         _pendingSkillContacts.Clear();
+        _stateEndsAt = -10f;
+        _attackActiveEndsAt = -10f;
+        _skillCooldownEndsAt = -10f;
+        _invulnerableUntil = -10f;
+        _mercyInvulnerableUntil = -10f;
+        _lastOnFloorAt = -10f;
         _externalPushVelocityX = 0f;
         _externalPushEndsAt = -10f;
-        SetState(PlayerState.Idle, "scene transition");
+        _skillCharging = false;
+        if (_skillAimIndicator is not null)
+            _skillAimIndicator.Visible = false;
+        ClearInputBuffers();
+    }
+
+    private void ClearInputBuffers()
+    {
+        _jumpBufferedUntil = -10f;
+        _attackBufferedUntil = -10f;
+        _dodgeBufferedUntil = -10f;
+        _skillBufferedUntil = -10f;
     }
 
     private void SetState(PlayerState next, string reason)
     {
         if (State == next) return;
+        if (State == PlayerState.Hitstun && next != PlayerState.Hitstun)
+            _mercyInvulnerableUntil = -10f;
         GD.Print($"[Player] {State} -> {next} ({reason})");
         State = next;
     }
@@ -697,8 +807,8 @@ public partial class PlayerController : CharacterBody2D
     private void EmitFeedback(string message)
     {
         // Rate-limit identical spam within 100ms only; combat events are sparse by design.
-        ulong msec = Time.GetTicksMsec();
-        if (msec - _lastReportedEventMsec < 100) return;
+        ulong msec = CombatClock.UnscaledNowMsec;
+        if (_lastReportedEventMsec is { } lastMsec && msec - lastMsec < 100) return;
         _lastReportedEventMsec = msec;
         GD.Print($"[Combat] {message}");
         CombatFeedback?.Invoke(message);

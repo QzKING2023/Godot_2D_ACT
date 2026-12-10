@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using ACTSpike.ACT.Audio;
 using ACTSpike.ACT.Combat;
 using ACTSpike.ACT.Config;
@@ -32,12 +33,13 @@ public static partial class LockGateEncounterSmoke
         var failures = new List<string>();
         CheckDualHighPlatformsGeometryAndPerch(host, failures);
         CheckThreeWaveOrchestrationTokensAndHud(host, failures);
-        CheckCrossStageFullStateRecoveryIntoCoreLoop(host, failures);
+        CheckCrossStageFullStateRecovery(host, failures, "FormalEncounter", "CoreLoop", 3);
+        CheckCrossStageFullStateRecovery(host, failures, "TowerApproachEncounter", "TowerThroneRoom", 4);
         CheckPauseResetAndTeardownHygiene(host, failures);
 
         if (failures.Count == 0)
         {
-            GD.Print("[Smoke] PASS lock-gate encounter (96px symmetric platforms, 3-wave orchestration, 2+2 tokens, tiered HUD, CoreLoop full recovery & pause/reset hygiene)");
+            GD.Print("[Smoke] PASS lock-gate encounters (Standard and Tower Approach platforms, waves, 2+2 tokens, boss arena recovery & pause/reset hygiene)");
             return;
         }
 
@@ -361,13 +363,14 @@ public static partial class LockGateEncounterSmoke
         }
     }
 
-    private static void CheckCrossStageFullStateRecoveryIntoCoreLoop(Node host, List<string> failures)
+    private static void CheckCrossStageFullStateRecovery(
+        Node host, List<string> failures, string encounterScene, string bossScene, int waveCount)
     {
-        var encounterPacked = GD.Load<PackedScene>("res://Scenes/FormalEncounter.tscn");
-        var coreLoopPacked = GD.Load<PackedScene>("res://Scenes/CoreLoop.tscn");
-        if (encounterPacked is null || coreLoopPacked is null)
+        var encounterPacked = GD.Load<PackedScene>($"res://Scenes/{encounterScene}.tscn");
+        var bossPacked = GD.Load<PackedScene>($"res://Scenes/{bossScene}.tscn");
+        if (encounterPacked is null || bossPacked is null)
         {
-            failures.Add("failed to load FormalEncounter.tscn or CoreLoop.tscn for cross-stage recovery check");
+            failures.Add($"failed to load {encounterScene} or {bossScene} for cross-stage recovery check");
             return;
         }
 
@@ -393,30 +396,42 @@ public static partial class LockGateEncounterSmoke
             var timeSlow = formal.GetNodeOrNull<TimeSlowManager>("TimeSlowManager");
             if (encounter is null || roster is null || player is null || timeSlow is null)
             {
-                failures.Add("FormalEncounter missing required nodes for cross-stage recovery check");
+                failures.Add($"{encounterScene} missing required nodes for cross-stage recovery check");
                 return;
             }
 
-            // Simulate injured player with drained TimeSlow clearing all 3 waves
+            bool isTowerApproach = encounterScene == "TowerApproachEncounter";
+            if (isTowerApproach)
+                CheckTowerApproachPlatformsAndDelay(formal, encounter, failures);
+
             session.SavePlayerHp(35f);
             player.RestoreHp(35f);
             timeSlow.AddResource(-65f);
             encounter.InterWaveDelaySeconds = 0f;
 
-            for (int wave = 0; wave < 3; wave++)
+            int[] approachWaveSizes = { 3, 4, 4, 5 };
+            for (int wave = 1; wave <= waveCount; wave++)
             {
+                if (isTowerApproach && (encounter.CurrentWaveNumber != wave || roster.AliveCount != approachWaveSizes[wave - 1]))
+                    failures.Add($"{encounterScene} wave {wave} roster mismatch (wave={encounter.CurrentWaveNumber}, alive={roster.AliveCount})");
+                if (isTowerApproach && wave == 4)
+                    CheckTowerApproachTokens(roster, failures);
+
                 DefeatAllAliveEnemies(roster, player);
                 formal._Process(0.016);
             }
 
-            // Cross the unlocked right exit gate into CoreLoop
+            // Cross the unlocked exit before mounting the destination fixture.
             player.Position = new Vector2(formal.ActiveExitGateX + 12f, ExpectedFloorY - 23f);
             formal._Process(0.016);
 
             if (session.HasPlayerState || !Mathf.IsEqualApprox(session.PlayerHp, 100f))
             {
-                failures.Add($"crossing FormalEncounter exit did not reset RunSession for full boss recovery (HasPlayerState={session.HasPlayerState}, PlayerHp={session.PlayerHp:0})");
+                failures.Add($"crossing {encounterScene} exit did not reset RunSession for full boss recovery (HasPlayerState={session.HasPlayerState}, PlayerHp={session.PlayerHp:0})");
             }
+            if (isTowerApproach && (!encounter.IsEncounterCleared || encounter.IsWaitingForNextWave ||
+                roster.Count != 0 || roster.AttackCoordinator.TotalActiveCount != 0 || EnemyProjectile.CountActiveIn(formal) != 0))
+                failures.Add($"{encounterScene} exit left encounter runtime active");
         }
         finally
         {
@@ -425,35 +440,65 @@ public static partial class LockGateEncounterSmoke
             prevCam?.MakeCurrent();
         }
 
-        // Mount CoreLoop.tscn using the post-exit RunSession state and assert full HP, full Guard, full TimeSlow
-        Node coreLoopNode = coreLoopPacked.Instantiate();
-        host.AddChild(coreLoopNode);
+        Node bossNode = bossPacked.Instantiate();
+        host.AddChild(bossNode);
         try
         {
-            var bossPlayer = coreLoopNode.GetNodeOrNull<PlayerController>("Player");
-            var bossTimeSlow = coreLoopNode.GetNodeOrNull<TimeSlowManager>("TimeSlowManager");
+            var bossPlayer = bossNode.GetNodeOrNull<PlayerController>("Player");
+            var bossTimeSlow = bossNode.GetNodeOrNull<TimeSlowManager>("TimeSlowManager");
             if (bossPlayer is null || bossTimeSlow is null)
             {
-                failures.Add("CoreLoop missing Player or TimeSlowManager for post-encounter full recovery check");
+                failures.Add($"{bossScene} missing Player or TimeSlowManager for post-encounter full recovery check");
             }
             else if (!Mathf.IsEqualApprox(bossPlayer.Hp, bossPlayer.MaxHp) ||
                      !Mathf.IsEqualApprox(bossPlayer.Guard, bossPlayer.MaxGuard) ||
                      !Mathf.IsEqualApprox(bossTimeSlow.Resource, bossTimeSlow.Config.MaxResource) ||
                      !Mathf.IsEqualApprox((float)Engine.TimeScale, 1.0f))
             {
-                failures.Add($"CoreLoop did not start with full HP/Guard/TimeSlow after FormalEncounter exit: hp={bossPlayer.Hp}/{bossPlayer.MaxHp} guard={bossPlayer.Guard}/{bossPlayer.MaxGuard} ts={bossTimeSlow.Resource}/{bossTimeSlow.Config.MaxResource} scale={Engine.TimeScale:0.00}");
+                failures.Add($"{bossScene} did not start with full HP/Guard/TimeSlow after {encounterScene} exit: hp={bossPlayer.Hp}/{bossPlayer.MaxHp} guard={bossPlayer.Guard}/{bossPlayer.MaxGuard} ts={bossTimeSlow.Resource}/{bossTimeSlow.Config.MaxResource} scale={Engine.TimeScale:0.00}");
             }
         }
         finally
         {
-            host.RemoveChild(coreLoopNode);
-            coreLoopNode.Free();
+            host.RemoveChild(bossNode);
+            bossNode.Free();
             if (prevHasState)
                 session.SavePlayerHp(prevHp);
             else
                 session.Clear();
             prevCam?.MakeCurrent();
         }
+    }
+
+    private static void CheckTowerApproachPlatformsAndDelay(
+        FormalStage stage, LockGateEncounterController encounter, List<string> failures)
+    {
+        var env = stage.GetNode<RuinEnvironmentLayer>("RuinEnvironment");
+        Rect2[] platforms = { FormalStage.LeftHighPlatformRect, FormalStage.RightHighPlatformRect, FormalStage.CenterHighPlatformRect };
+        foreach (Rect2 rect in platforms)
+        {
+            if (!env.Surfaces.Any(surface => surface.DrawLitTopEdge && surface.Rect.IsEqualApprox(rect)) ||
+                !HasMatchingLayer2Collider(stage, rect, oneWay: true))
+                failures.Add($"TowerApproachEncounter missing lit one-way platform at {rect}");
+        }
+
+        if (encounter.TotalWaves != 4 || encounter.InterWaveDelaySeconds != 0.50f)
+            failures.Add("TowerApproachEncounter must configure four waves and a 0.50s inter-wave delay");
+    }
+
+    private static void CheckTowerApproachTokens(StageEnemyRoster roster, List<string> failures)
+    {
+        var coordinator = roster.AttackCoordinator;
+        var melee = roster.Enemies.Where(enemy => enemy.AttackTokenPoolKind == AttackTokenPool.Melee).ToArray();
+        var ranged = roster.Enemies.Where(enemy => enemy.AttackTokenPoolKind == AttackTokenPool.Ranged).ToArray();
+        if (melee.Length != 3 || ranged.Length != 2 || coordinator.MeleeCapacity != 2 || coordinator.RangedCapacity != 2 ||
+            !coordinator.TryAcquire(melee[0], AttackTokenPool.Melee, 1f) ||
+            !coordinator.TryAcquire(melee[1], AttackTokenPool.Melee, 2f) ||
+            coordinator.TryAcquire(melee[2], AttackTokenPool.Melee, 3f) ||
+            !coordinator.TryAcquire(ranged[0], AttackTokenPool.Ranged, 1f) ||
+            !coordinator.TryAcquire(ranged[1], AttackTokenPool.Ranged, 2f) ||
+            coordinator.ActiveMeleeCount != 2 || coordinator.ActiveRangedCount != 2)
+            failures.Add("TowerApproachEncounter wave 4 must grant two melee and two ranged leases and deny the third melee lease");
     }
 
     private static void CheckPauseResetAndTeardownHygiene(Node host, List<string> failures)
@@ -598,7 +643,7 @@ public static partial class LockGateEncounterSmoke
         }
     }
 
-    private static void DefeatAllAliveEnemies(StageEnemyRoster roster, PlayerController player)
+    internal static void DefeatAllAliveEnemies(StageEnemyRoster roster, PlayerController player)
     {
         var snapshot = new List<EnemyController>(roster.Enemies);
         var zeroSpawnWindows = new CombatWindowConfig { BossSpawnSeconds = 0f };
@@ -614,7 +659,7 @@ public static partial class LockGateEncounterSmoke
         }
     }
 
-    private static bool HasMatchingLayer2Collider(Node root, Rect2 expected)
+    private static bool HasMatchingLayer2Collider(Node root, Rect2 expected, bool oneWay = false)
     {
         foreach (Node child in root.GetChildren())
         {
@@ -626,7 +671,7 @@ public static partial class LockGateEncounterSmoke
                 {
                     Vector2 center = body.Position + shape.Position;
                     var rect = new Rect2(center - rectShape.Size * 0.5f, rectShape.Size);
-                    if (rect.IsEqualApprox(expected))
+                    if (rect.IsEqualApprox(expected) && shape.OneWayCollision == oneWay)
                         return true;
                 }
             }

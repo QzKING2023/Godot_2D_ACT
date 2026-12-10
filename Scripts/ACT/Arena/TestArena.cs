@@ -16,14 +16,14 @@ namespace ACTSpike.ACT.Arena;
 /// </summary>
 public partial class TestArena : Node2D
 {
-    private const float FloorTopY = 560f;
-    private const float ArenaWidth = 2400f;
-    private const float BossBoundaryX = 1640f;
-    private const float VictoryBoundaryX = 2260f;
+    public const float FloorTopY = 560f;
+    public const float ArenaWidth = 1280f;
+    public const float BossBoundaryX = 240f;
+    public const float VictoryBoundaryX = 1140f;
     private const string BossGateId = "BossBoundary";
     private const string VictoryGateId = "VictoryExit";
-    private static readonly Vector2 PlayerSpawn = new(260, FloorTopY - 23);
-    private static readonly Vector2 EnemySpawn = new(1840, FloorTopY - 50);
+    private static readonly Vector2 PlayerSpawn = new(120f, FloorTopY - 23f);
+    private static readonly Vector2 EnemySpawn = new(860f, FloorTopY - 50f);
 
     private CombatWindowConfig _windows = new();
     private TimeSlowConfig _timeSlowConfig = new();
@@ -82,10 +82,12 @@ public partial class TestArena : Node2D
 
         LogInputAudit();
 
+#if !EXPORTRELEASE
         if (OS.GetEnvironment("ACT_SMOKE") == "1" && GetParent() == GetTree().Root)
         {
             AddChild(new SmokeTest { Name = "SmokeTest", Player = _player, Enemy = _enemy, TimeSlow = _timeSlow });
         }
+#endif
         GD.Print($"[Arena] core loop ready | perfect window {_windows.PerfectGuardSeconds:0.00}s | " +
                  $"time slow x{_timeSlowConfig.TimeScale:0.00} drain {_timeSlowConfig.DrainPerSecond:0}/s");
     }
@@ -97,9 +99,9 @@ public partial class TestArena : Node2D
         if (_player.IsDown && !_defeatReported)
         {
             _defeatReported = true;
-            _hud.ArenaMessage = "已倒下 · 按 R 重置当前关";
+            _hud.ArenaMessage = StageRuntimeWiring.FormatDefeatMessage();
             _hud.ReportCombat("failure: player defeated");
-            GD.Print("[Arena] player defeated; waiting for R reset");
+            GD.Print("[Arena] player defeated; waiting for reset");
         }
         if (!_bossArenaEntered && _player.GlobalPosition.X >= BossBoundaryX)
         {
@@ -127,10 +129,10 @@ public partial class TestArena : Node2D
         {
             _transitioning = true;
             _hud.IsObjectiveCleared = true;
-            _hud.ArenaMessage = "已抵达出口 · 正在前往高塔王座厅";
-            GD.Print("[Arena] guardian exit crossed; entering Tower Throne Room");
+            _hud.ArenaMessage = "已抵达出口 · 正在前往高塔前哨";
+            GD.Print("[Arena] guardian exit crossed; entering Tower Approach");
             GetNodeOrNull<RunSession>("/root/RunSession")?.Clear();
-            GetTree().ChangeSceneToFile("res://Scenes/TowerThroneRoom.tscn");
+            GetTree().ChangeSceneToFile("res://Scenes/TowerApproachEncounter.tscn");
         }
     }
 
@@ -152,10 +154,6 @@ public partial class TestArena : Node2D
         _environment.AddFacetedStaticBody(this, new Rect2(0f, 0f, 40f, 720f), drawLitTopEdge: false);
         _environment.AddFacetedStaticBody(this, new Rect2(ArenaWidth - 40f, 0f, 40f, 720f), drawLitTopEdge: false);
 
-        // Short, collision-safe route: a low step, an automatic boss boundary, and the boss apron.
-        _environment.AddFacetedStaticBody(this, new Rect2(500f, 500f, 180f, 60f));
-        _environment.AddFacetedStaticBody(this, new Rect2(1380f, 520f, 220f, 40f));
-
         _environment.AddGate(BossGateId, new Vector2(BossBoundaryX, FloorTopY), RuinGateState.Active);
         _environment.AddGate(VictoryGateId, new Vector2(VictoryBoundaryX, FloorTopY), RuinGateState.Locked);
     }
@@ -166,6 +164,7 @@ public partial class TestArena : Node2D
         var padNames = new Dictionary<JoyButton, string>
         {
             [JoyButton.A] = "A", [JoyButton.B] = "B", [JoyButton.X] = "X", [JoyButton.Y] = "Y",
+            [JoyButton.Back] = "View",
             [JoyButton.LeftShoulder] = "LB", [JoyButton.RightShoulder] = "RB"
         };
         foreach (var action in new[]

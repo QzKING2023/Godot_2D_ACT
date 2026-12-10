@@ -7,11 +7,16 @@ public partial class CombatWindowConfig : Resource
 {
     [Export] public float PerfectGuardSeconds { get; set; } = 0.25f;
     [Export] public float AttackActiveSeconds { get; set; } = 0.18f;
+    [Export] public float AttackRecoverySeconds { get; set; } = 0.10f;
     [Export] public float DodgeSeconds { get; set; } = 0.25f;
     [Export] public float PerfectDodgeSeconds { get; set; } = 0.25f;
     [Export] public float SkillSeconds { get; set; } = 0.30f;
+    [Export] public float SkillCooldownSeconds { get; set; } = 0.45f;
     [Export] public float SkillSpeed { get; set; } = 850f;
     [Export] public float HitstunSeconds { get; set; } = 0.30f;
+    [Export] public float MercyInvulnerableSeconds { get; set; } = 0.28f;
+    [Export] public float InputBufferSeconds { get; set; } = 0.10f;
+    [Export] public float CoyoteTimeSeconds { get; set; } = 0.08f;
     [Export] public float BossSpawnSeconds { get; set; } = 0.25f;
     [Export] public float EnemyTelegraphSeconds { get; set; } = 0.70f;
     [Export] public float EnemyRecoverSeconds { get; set; } = 0.40f;

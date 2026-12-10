@@ -1,9 +1,45 @@
+using System;
 using Godot;
 
 namespace ACTSpike.ACT.Input;
 
+public enum InputDeviceKind
+{
+    KeyboardMouse,
+    Gamepad
+}
+
 public static class ActInput
 {
+    private const float StickSwitchDeadzone = 0.30f;
+
+    public static InputDeviceKind ActiveDevice { get; private set; } = InputDeviceKind.KeyboardMouse;
+    public static event Action<InputDeviceKind>? ActiveDeviceChanged;
+
+    public static bool ObserveInputEvent(InputEvent ev)
+    {
+        InputDeviceKind? detected = ev switch
+        {
+            InputEventJoypadButton { Pressed: true } => InputDeviceKind.Gamepad,
+            InputEventJoypadMotion motion when Mathf.Abs(motion.AxisValue) >= StickSwitchDeadzone => InputDeviceKind.Gamepad,
+            InputEventKey { Pressed: true } => InputDeviceKind.KeyboardMouse,
+            InputEventMouseButton { Pressed: true } => InputDeviceKind.KeyboardMouse,
+            _ => null
+        };
+
+        return detected is { } device && SetActiveDevice(device);
+    }
+
+    public static bool SetActiveDevice(InputDeviceKind device)
+    {
+        if (ActiveDevice == device)
+            return false;
+
+        ActiveDevice = device;
+        ActiveDeviceChanged?.Invoke(device);
+        return true;
+    }
+
     public static Vector2 MoveAxis()
     {
         return Godot.Input.GetVector("move_left", "move_right", "move_up", "move_down");

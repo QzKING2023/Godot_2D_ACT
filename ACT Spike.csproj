@@ -6,4 +6,7 @@
     <Nullable>enable</Nullable>
     <RootNamespace>ACTSpike</RootNamespace>
   </PropertyGroup>
+  <ItemGroup Condition="'$(Configuration)' == 'ExportRelease'">
+    <Compile Remove="Tests\**\*.cs" />
+  </ItemGroup>
 </Project>

@@ -240,14 +240,17 @@ public partial class RuinGuardianBoss : EnemyController
             Velocity = Velocity with { X = 0f };
     }
 
-    protected override bool IsTargetInStrikeThreat()
+    protected override float GetBreakGrabLungeDistance()
     {
-        if (CurrentAttack.Kind == BossAttackKind.DelayedArea)
-            return TargetPlayer is not null &&
-                   GodotObject.IsInstanceValid(TargetPlayer) &&
-                   TargetPlayer.GlobalPosition.DistanceTo(GlobalPosition) <= CurrentAttack.HazardRadius;
+        if (!_currentAttackIsCounterGrab || WouldExceedArenaBounds(Facing, 30f))
+            return 0f;
 
-        return base.IsTargetInStrikeThreat();
+        float travel = CounterGrabLungeSpeed * CurrentAttack.ActiveSeconds;
+        if (!HasArenaBounds)
+            return travel;
+
+        float clearance = Facing > 0 ? ArenaMaxX - GlobalPosition.X : GlobalPosition.X - ArenaMinX;
+        return Mathf.Min(travel, clearance);
     }
 
     protected override void OnStrikeResolved(AttackResolution resolution)

@@ -147,7 +147,7 @@ public partial class EnemyController : CharacterBody2D
 
     protected PlayerController? TargetPlayer => _player;
     protected TimeSlowManager? BoundTimeSlow => _timeSlow;
-    protected virtual ulong NowMsec => Time.GetTicksMsec();
+    protected virtual ulong NowMsec => CombatClock.WorldNowMsec;
     protected float Now => NowMsec / 1000f;
     protected virtual ulong PostureNowMsec => NowMsec;
     protected bool CanStartAttack => Now >= _nextAttackAllowedAt;
@@ -416,7 +416,31 @@ public partial class EnemyController : CharacterBody2D
         StrikeActivated?.Invoke(new EnemyStrikeCue(CurrentAttack, GlobalPosition));
     }
 
-    protected virtual bool IsTargetInStrikeThreat() => IsInAttackRange(CurrentAttack.Range);
+    public Rect2 GetBreakGrabRect(bool includeLunge = false)
+    {
+        float rear = -BreakGrabRearReach * Facing;
+        float front = (CurrentAttack.Range + (includeLunge ? GetBreakGrabLungeDistance() : 0f)) * Facing;
+        return new Rect2(Mathf.Min(rear, front), -60f, Mathf.Abs(front - rear), 110f);
+    }
+
+    protected virtual float BreakGrabRearReach => CurrentAttack.Range;
+
+    protected virtual float GetBreakGrabLungeDistance() => 0f;
+
+    protected virtual bool IsTargetInStrikeThreat()
+    {
+        if (CurrentAttackKind == BossAttackKind.DelayedArea)
+            return _player is not null && GodotObject.IsInstanceValid(_player) &&
+                   _player.GlobalPosition.DistanceTo(GlobalPosition) <= CurrentAttack.HazardRadius;
+
+        if (CurrentAttackKind != BossAttackKind.BreakGrab)
+            return IsInAttackRange(CurrentAttack.Range);
+
+        Rect2 bounds = GetBreakGrabRect();
+        Vector2 offset = _player!.GlobalPosition - GlobalPosition;
+        return offset.X >= bounds.Position.X && offset.X <= bounds.End.X &&
+               offset.Y >= bounds.Position.Y && offset.Y <= bounds.End.Y;
+    }
 
     protected virtual void ResolveStrike()
     {

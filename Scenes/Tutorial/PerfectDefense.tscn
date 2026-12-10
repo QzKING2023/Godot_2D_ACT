@@ -3,4 +3,4 @@
 [node name="PerfectDefenseTutorial" type="Node2D"]
 script = ExtResource("1")
 Kind = 5
-NextScene = "res://Scenes/Tutorial/TimeSlow.tscn"
+NextScene = "res://Scenes/Tutorial/DelayedArea.tscn"

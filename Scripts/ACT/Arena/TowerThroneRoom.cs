@@ -33,6 +33,7 @@ public partial class TowerThroneRoom : Node2D
     private StaticBody2D _exit = null!;
     private TowerAdjudicatorBoss? _boss;
     private bool _exitReached;
+    private bool _defeatReported;
 
     public override void _Ready()
     {
@@ -70,7 +71,16 @@ public partial class TowerThroneRoom : Node2D
         if (StageRuntimeWiring.HandleResetIfRequested(this, _timeSlow))
             return;
 
-        if (_player.IsDown || _exitReached)
+        if (_player.IsDown)
+        {
+            if (!_defeatReported)
+            {
+                _defeatReported = true;
+                _hud.ArenaMessage = StageRuntimeWiring.FormatDefeatMessage();
+            }
+            return;
+        }
+        if (_exitReached)
             return;
         if (_boss is null && _player.GlobalPosition.X >= EnterX)
             WakeBoss();

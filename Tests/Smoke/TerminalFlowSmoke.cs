@@ -25,7 +25,7 @@ public static class TerminalFlowSmoke
             SendKey(Key.Up);
             Require(title is { SelectedIndex: 3 } && title.OptionLabels[3] == "退出",
                 "Title's fourth option must be reachable via keyboard navigation");
-            GD.Print("[Smoke] PASS terminal flow (dual-boss exits, live hazard cleanup, clean checkpoints, pause, R, title and rematch routes, quit selected)");
+            GD.Print("[Smoke] PASS terminal flow (dual-boss exits, Tower Approach waves, live hazard cleanup, clean checkpoints, pause, R, title and rematch routes, quit selected)");
             SendKey(Key.Enter);
             await tree.ToSignal(tree.CreateTimer(0.25, ignoreTimeScale: true), SceneTreeTimer.SignalName.Timeout);
             throw new InvalidOperationException("selecting Title's 退出 option must quit the game");
@@ -49,24 +49,39 @@ public static class TerminalFlowSmoke
         var guardian = guardianArena.GetNode<RuinGuardianBoss>("Boss");
         await WaitUntil(tree, () => guardian.State != EnemyState.Spawn, "guardian to spawn");
 
-        player.Position = new Vector2(1650f, 537f);
+        player.Position = new Vector2(TestArena.BossBoundaryX + 10f, 537f);
         await WaitUntil(tree, () => guardianArena.GetNode<RuinEnvironmentLayer>("RuinEnvironment")
             .GetGateState("BossBoundary") == RuinGateState.Locked, "guardian trial to start");
         Require(guardian.TakeDamage(guardian.MaxHp + 1f) && guardian.IsDefeated, "guardian must be defeated");
-        player.RestoreHp(35f);
-        player.Windows.PerfectGuardSeconds = -0.1f;
-        SetAction("block", true);
-        await WaitUntil(tree, () => player.State == PlayerState.Block, "guardian-exit guard setup");
-        player.TryReceiveEnemyAttack(15f, BossAttackKind.Normal, out _);
-        SetAction("block", false);
-        SetAction("time_slow", true);
-        await WaitUntil(tree, () => timeSlow.Active && timeSlow.Resource < timeSlow.Config.MaxResource,
-            "guardian-exit time resource depletion");
-        Require(player.Hp < player.MaxHp && player.Guard < player.MaxGuard, "guardian exit must start with depleted HP and guard");
-        session.SavePlayerHp(player.Hp);
-        player.Position = new Vector2(2280f, 537f);
-        var tower = await Next<TowerThroneRoom>(tree, guardianArena);
+        await DepleteExitResources(tree, guardianArena, session);
+        player.Position = new Vector2(TestArena.VictoryBoundaryX + 20f, 537f);
+        var approach = await Next<FormalStage>(tree, guardianArena);
         SetAction("time_slow", false);
+        Require(approach.SceneFilePath == "res://Scenes/TowerApproachEncounter.tscn",
+            "guardian exit must reach TowerApproachEncounter");
+        RequireFullResources(tree, approach, session);
+        Require(tree.GetNodeCountInGroup(EnemyProjectile.GroupName) == 0,
+            "Tower Approach must start without inherited projectiles");
+
+        var encounter = approach.GetNode<LockGateEncounterController>("LockGateEncounter");
+        var approachRoster = approach.GetNode<StageEnemyRoster>("EnemyRoster");
+        var approachPlayer = GetResources(approach).Player;
+        Require(encounter.TotalWaves == 4, "Tower Approach must have four waves");
+        for (int wave = 1; wave <= 4; wave++)
+        {
+            int expectedWave = wave;
+            await WaitUntil(tree, () => encounter.CurrentWaveNumber == expectedWave, $"Tower Approach wave {wave}");
+            LockGateEncounterSmoke.DefeatAllAliveEnemies(approachRoster, approachPlayer);
+        }
+        await WaitUntil(tree, () => encounter.IsEncounterCleared &&
+            approach.GetNode<RuinEnvironmentLayer>("RuinEnvironment").GetGateState("Exit") == RuinGateState.Unlocked,
+            "Tower Approach exit to unlock");
+
+        await DepleteExitResources(tree, approach, session);
+        approachPlayer.Position = new Vector2(approach.ActiveExitGateX + 12f, FormalStage.FloorY - 23f);
+        await WaitUntil(tree, () => !session.HasPlayerState, "Tower Approach exit to clear the checkpoint");
+        SetAction("time_slow", false);
+        var tower = await Next<TowerThroneRoom>(tree, approach);
         CheckFreshAttempt(tree, tower, session);
 
         var boss = await WakeTower(tree, tower);
@@ -169,6 +184,22 @@ public static class TerminalFlowSmoke
         tower = await Next<TowerThroneRoom>(tree, title);
         CheckFreshAttempt(tree, tower, session);
         return await ReturnToTitle(tree, tower);
+    }
+
+    private static async Task DepleteExitResources(SceneTree tree, Node stage, RunSession session)
+    {
+        var (player, timeSlow) = GetResources(stage);
+        player.RestoreHp(35f);
+        player.Windows.PerfectGuardSeconds = -0.1f;
+        SetAction("block", true);
+        await WaitUntil(tree, () => player.State == PlayerState.Block, $"{stage.Name} exit guard setup");
+        player.TryReceiveEnemyAttack(15f, BossAttackKind.Normal, out _);
+        SetAction("block", false);
+        SetAction("time_slow", true);
+        await WaitUntil(tree, () => timeSlow.Active && timeSlow.Resource < timeSlow.Config.MaxResource,
+            $"{stage.Name} exit time resource depletion");
+        Require(player.Hp < player.MaxHp && player.Guard < player.MaxGuard, $"{stage.Name} exit must start with depleted HP and guard");
+        session.SavePlayerHp(player.Hp);
     }
 
     private static async Task<TitleScreen> ReturnToTitle(SceneTree tree, Node stage)

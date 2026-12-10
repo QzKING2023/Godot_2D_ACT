@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using ACTSpike.ACT.Audio;
 using ACTSpike.ACT.Combat;
 using ACTSpike.ACT.Config;
@@ -460,7 +461,8 @@ public static class MultiEnemyStageSmoke
             ("res://Scenes/Tutorial/Skill.tscn", false, "释放 3 次技能，再用技能位移通过路线", "res://Scenes/Tutorial/Defense.tscn"),
             ("res://Scenes/Tutorial/Defense.tscn", true, "完成 3 次格挡", "res://Scenes/Tutorial/Dodge.tscn"),
             ("res://Scenes/Tutorial/Dodge.tscn", true, "完成 3 次闪避", "res://Scenes/Tutorial/PerfectDefense.tscn"),
-            ("res://Scenes/Tutorial/PerfectDefense.tscn", true, "捕捉前摇信号完成完美格挡与完美闪避（金色可格挡，猩红须闪避）", "res://Scenes/Tutorial/TimeSlow.tscn"),
+            ("res://Scenes/Tutorial/PerfectDefense.tscn", true, "捕捉前摇信号完成完美格挡与完美闪避（金色可格挡，猩红须闪避）", "res://Scenes/Tutorial/DelayedArea.tscn"),
+            ("res://Scenes/Tutorial/DelayedArea.tscn", true, "紫光范围不可格挡，在紫环收缩前撤出或闪避 2 次", "res://Scenes/Tutorial/TimeSlow.tscn"),
             ("res://Scenes/Tutorial/TimeSlow.tscn", false, "按住 Q 使用时缓，直到资源开始消耗", "res://Scenes/Tutorial/Combat.tscn"),
             ("res://Scenes/Tutorial/Combat.tscn", true, "击败场景内的训练敌人", "res://Scenes/FormalRoute.tscn")
         };
@@ -495,6 +497,8 @@ public static class MultiEnemyStageSmoke
 
                 if (hud.ArenaMessage != expectedGoal)
                     failures.Add($"{path} ArenaMessage expected '{expectedGoal}', got '{hud.ArenaMessage}'");
+                if (!hud.HasKeyPrompts)
+                    failures.Add($"{path} missing tutorial key prompts on HUD");
                 if (tutorial.NextScene != expectedNext)
                     failures.Add($"{path} NextScene expected '{expectedNext}', got '{tutorial.NextScene}'");
                 if (hud.IsBossHealthBarVisible)
@@ -502,6 +506,8 @@ public static class MultiEnemyStageSmoke
 
                 if (!expectTarget)
                 {
+                    if (tutorial.Kind == TutorialKind.Skill)
+                        CheckSkillWaypoint(tutorial, player, hud, failures);
                     if (roster.Count != 0)
                         failures.Add($"{path} non-combat tutorial expected 0 enemies, got {roster.Count}");
                     continue;
@@ -521,11 +527,63 @@ public static class MultiEnemyStageSmoke
                 else if (!targetVisual.ShouldDrawOverheadHealthBar || !targetVisual.IsTimeSlowBound)
                     failures.Add($"{path} TrainingTargetVisual overhead/TimeSlow contract invalid");
 
-                // Combat tutorial completion regression check: defeating TrainingTarget hides overhead bar & clears objective
+                if (tutorial.Kind is TutorialKind.Defense or TutorialKind.Dodge or TutorialKind.PerfectDefense or
+                    TutorialKind.Combat or TutorialKind.DelayedArea)
+                {
+                    var drillWindows = new CombatWindowConfig
+                    {
+                        BossSpawnSeconds = 0f, EnemyInitialDelaySeconds = 0f, EnemyAttackCooldown = 0f,
+                        NormalAttackTelegraphSeconds = 0f, NormalAttackActiveSeconds = 0f, NormalAttackRecoverySeconds = 0f,
+                        BreakGrabTelegraphSeconds = 0f, BreakGrabActiveSeconds = 0f, BreakGrabRecoverySeconds = 0f,
+                        DelayedAreaTelegraphSeconds = 0f, DelayedAreaActiveSeconds = 0f, DelayedAreaRecoverySeconds = 0f
+                    };
+                    target.Bind(player, drillWindows);
+                    if (tutorial.Kind == TutorialKind.DelayedArea)
+                    {
+                        CheckDelayedAreaDrill(tutorial, player, target, hud, failures);
+                    }
+                    else
+                    {
+                        BossAttackKind[] expected = tutorial.Kind switch
+                        {
+                            TutorialKind.Defense => [BossAttackKind.Normal, BossAttackKind.Normal],
+                            TutorialKind.Dodge => [BossAttackKind.BreakGrab, BossAttackKind.BreakGrab],
+                            TutorialKind.Combat => [BossAttackKind.Normal, BossAttackKind.BreakGrab, BossAttackKind.DelayedArea, BossAttackKind.Normal],
+                            _ => [BossAttackKind.Normal, BossAttackKind.BreakGrab]
+                        };
+                        player.ResetTo(new Vector2(560f, 537f));
+                        var kinds = new List<BossAttackKind>();
+                        target.TelegraphStarted += cue => kinds.Add(cue.Attack.Kind);
+                        for (int step = 0; step < 20 && kinds.Count < expected.Length; step++)
+                            target._PhysicsProcess(0.016);
+
+                        if (!kinds.SequenceEqual(expected))
+                            failures.Add($"{tutorial.Kind} expected [{string.Join(", ", expected)}], got [{string.Join(", ", kinds)}]");
+                    }
+                }
+
+                // Combat tutorial completion regression check:
+                // 1) Holding time_slow (Q/LB) across transition from TimeSlow.tscn must NOT complete/skip Combat.
+                // 2) Defeating TrainingTarget hides overhead bar & clears objective.
                 if (tutorial.Kind == TutorialKind.Combat)
                 {
+                    var timeSlow = tutorial.GetNodeOrNull<TimeSlowManager>("TimeSlowManager");
                     target.Bind(player, new CombatWindowConfig { BossSpawnSeconds = 0f });
                     target._PhysicsProcess(0.016);
+
+                    if (timeSlow is not null)
+                    {
+                        Godot.Input.ParseInputEvent(new InputEventAction { Action = "time_slow", Pressed = true });
+                        Godot.Input.FlushBufferedEvents();
+                        timeSlow._Process(0.016);
+                        tutorial._Process(0.016);
+                        Godot.Input.ParseInputEvent(new InputEventAction { Action = "time_slow", Pressed = false });
+                        Godot.Input.FlushBufferedEvents();
+                        timeSlow.Reset();
+                        if (hud.IsObjectiveCleared || roster.AliveCount != 1)
+                            failures.Add($"Combat tutorial must not auto-complete when TimeSlow is active (cleared={hud.IsObjectiveCleared}, alive={roster.AliveCount})");
+                    }
+
                     target.TakeDamage(target.MaxHp);
                     tutorial._Process(0.016);
                     if (target.Visual.ShouldDrawOverheadHealthBar || !hud.IsObjectiveCleared)
@@ -583,6 +641,10 @@ public static class MultiEnemyStageSmoke
             for (int step = 0; step < 12 && telegraphedKinds.Count < 2; step++)
                 probeTarget._PhysicsProcess(0.016);
 
+            float range = probeTarget.CurrentAttack.Range;
+            if (probeTarget.GetBreakGrabRect() != new Rect2(-range, -60f, range * 2f, 110f))
+                failures.Add("TrainingTarget BreakGrab footprint must be bilateral and end at the floor");
+
             bool movedHorizontally = Mathf.Abs(probeTarget.Position.X - startX) > 0.5f;
             if (movedHorizontally)
                 failures.Add($"TrainingTarget moved horizontally ({startX:0.0} -> {probeTarget.Position.X:0.0})");
@@ -600,4 +662,88 @@ public static class MultiEnemyStageSmoke
             previousCamera?.MakeCurrent();
         }
     }
+    private static void CheckDelayedAreaDrill(
+        TutorialStage tutorial, PlayerController player, TrainingTarget target, CombatHud hud, List<string> failures)
+    {
+        Vector2 spawn = new(520f, 537f);
+        if (player.Position != spawn || player.Position.DistanceTo(target.Position) > target.Windows.DelayedAreaRadius)
+            failures.Add("DelayedArea tutorial must start inside the hazard at (520, 537)");
+
+        BossAttackKind? telegraphedKind = null;
+        target.TelegraphStarted += cue => telegraphedKind = cue.Attack.Kind;
+        player.ResetTo(spawn);
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            player.Position = spawn;
+            telegraphedKind = null;
+            for (int step = 0; step < 3 && target.State != EnemyState.Telegraph; step++)
+            {
+                target._PhysicsProcess(0.016);
+                tutorial._PhysicsProcess(0.016);
+            }
+            if (telegraphedKind != BossAttackKind.DelayedArea)
+            {
+                failures.Add($"DelayedArea drill did not telegraph on attempt {attempt + 1}");
+                return;
+            }
+
+            float hpBefore = player.Hp;
+            if (attempt > 0)
+                player.Position = new Vector2(480f, spawn.Y);
+            for (int step = 0; step < 2; step++)
+            {
+                target._PhysicsProcess(0.016);
+                tutorial._PhysicsProcess(0.016);
+            }
+            tutorial._Process(0.016);
+
+            bool expectedHit = attempt == 0;
+            bool expectedCleared = attempt == 2;
+            if (target.State != EnemyState.Recover || (player.Hp < hpBefore) != expectedHit ||
+                player.IsDown || hud.IsObjectiveCleared != expectedCleared)
+                failures.Add($"DelayedArea drill strike or evasion count mismatch on attempt {attempt + 1}");
+        }
+    }
+
+    private static void CheckSkillWaypoint(TutorialStage tutorial, PlayerController player, CombatHud hud, List<string> failures)
+    {
+        var environment = tutorial.GetNode<RuinEnvironmentLayer>("RuinEnvironment");
+        const string waypoint = "SkillWaypoint";
+        if (environment.Gates.Count != 1 || environment.Gates[0].BasePosition != new Vector2(900f, 560f) ||
+            environment.GetGateState(waypoint) != RuinGateState.Active ||
+            tutorial.ProcessPhysicsPriority <= player.ProcessPhysicsPriority ||
+            tutorial.ZIndex <= environment.WorldDrawer.ZIndex)
+            failures.Add("Skill waypoint must start at (900, 560), above the floor and sampled after player physics");
+
+        if (!TutorialStage.CrossesSkillWaypoint(new Vector2(960f, 530f), new Vector2(840f, 530f)) ||
+            !TutorialStage.CrossesSkillWaypoint(new Vector2(900f, 480f), new Vector2(900f, 400f)) ||
+            TutorialStage.CrossesSkillWaypoint(new Vector2(863f, 480f), new Vector2(863f, 400f)) ||
+            TutorialStage.CrossesSkillWaypoint(new Vector2(700f, 530f), new Vector2(960f, 340f)))
+            failures.Add("Skill waypoint segment must handle reverse, vertical and above-gate crossings");
+
+        player.ResetTo(new Vector2(840f, 530f));
+        tutorial._PhysicsProcess(0.016);
+        player.GlobalPosition = new Vector2(960f, 530f);
+        tutorial._PhysicsProcess(0.016);
+        if (environment.GetGateState(waypoint) != RuinGateState.Active)
+            failures.Add("Moving through the Skill waypoint outside Skill unlocked it");
+
+        // Feed the same release cue and position samples used by the live player without
+        // leaving a just-pressed action latched for other probes in this frame.
+        for (int cast = 0; cast < 4; cast++)
+        {
+            float y = cast == 0 ? 390f : 530f;
+            Vector2 start = new(840f, y);
+            Vector2 end = cast is 0 or 3 ? new Vector2(960f, y) : start;
+            tutorial.TrackSkillWaypoint(start, Core.PlayerState.Idle);
+            tutorial.OnAttackStarted(new PlayerAttackCue(true, start, Vector2.Right, 0.30f));
+            tutorial.TrackSkillWaypoint(end, Core.PlayerState.Skill);
+            tutorial._Process(0.016);
+            bool passed = cast == 3;
+            if (environment.GetGateState(waypoint) != (passed ? RuinGateState.Unlocked : RuinGateState.Active) ||
+                hud.IsObjectiveCleared != passed)
+                failures.Add($"Skill waypoint or completion state mismatch after cast {cast + 1}");
+        }
+    }
+
 }

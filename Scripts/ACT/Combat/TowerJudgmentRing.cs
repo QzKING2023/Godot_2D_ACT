@@ -7,7 +7,7 @@ namespace ACTSpike.ACT.Combat;
 
 public partial class TowerJudgmentRing : TowerGroundHazard
 {
-    private Func<ulong> _readClock = Time.GetTicksMsec;
+    private Func<ulong> _readClock = () => CombatClock.WorldNowMsec;
     private ulong _detonatesAt;
     private ulong _fuseMsec;
     private float _damage;

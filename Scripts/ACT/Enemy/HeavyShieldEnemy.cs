@@ -137,8 +137,15 @@ public partial class HeavyShieldEnemy : EnemyController
             : Velocity with { X = 0f };
     }
 
+    protected override float BreakGrabRearReach => StrikeBackMarginPx;
+
+    protected override float GetBreakGrabLungeDistance() => ShieldChargeSpeed * CurrentAttack.ActiveSeconds;
+
     protected override bool IsTargetInStrikeThreat()
     {
+        if (CurrentAttackKind == BossAttackKind.BreakGrab)
+            return base.IsTargetInStrikeThreat();
+
         PlayerController? player = TargetPlayer;
         if (player is null || !GodotObject.IsInstanceValid(player))
             return false;

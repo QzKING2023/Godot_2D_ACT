@@ -16,18 +16,30 @@ public partial class TimeSlowManager : Node
     public TimeSlowConfig Config { get; set; } = new();
     public float Resource { get; private set; }
     public bool Active { get; private set; }
+    public bool IsCinematicSlowActive => _cinematicStartedMsec is { } start &&
+        CombatClock.UnscaledNowMsec - start < _cinematicHoldMsec + _cinematicRampOutMsec;
+    public float CurrentCinematicScale => ComputeCinematicScale(CombatClock.UnscaledNowMsec);
 
     public event Action<string>? StateChanged;
     public event Action<bool>? ActiveChanged;
 
-    private float _lastMsec = -1f;
+    private ulong? _lastMsec;
     private bool _activationArmed = true;
+    private ulong? _cinematicStartedMsec;
+    private float _cinematicScale;
+    private double _cinematicHoldMsec;
+    private double _cinematicRampOutMsec;
 
-    public static void EnsureNormalScale() => Engine.TimeScale = 1.0;
+    public static void EnsureNormalScale()
+    {
+        CombatClock.Sync();
+        Engine.TimeScale = 1.0;
+    }
 
     public override void _Ready()
     {
         Resource = Config.MaxResource;
+        CombatClock.Sync();
         Engine.TimeScale = 1.0;
     }
 
@@ -39,9 +51,9 @@ public partial class TimeSlowManager : Node
             return;
         }
 
-        float now = Time.GetTicksMsec() / 1000f;
-        float realDt = _lastMsec < 0 ? 0f : now - _lastMsec;
-        _lastMsec = now;
+        ulong nowMsec = CombatClock.UnscaledNowMsec;
+        float realDt = _lastMsec is { } lastMsec ? (nowMsec - lastMsec) / 1000f : 0f;
+        _lastMsec = nowMsec;
 
         bool keyHeld = ActInput.TimeSlowHeld();
         bool canActivate = keyHeld && _activationArmed && Resource >= Config.MinResourceToActivate;
@@ -77,7 +89,55 @@ public partial class TimeSlowManager : Node
         else
             Resource = Mathf.Min(Config.MaxResource, Resource + Config.RegenPerSecond * realDt);
 
-        Engine.TimeScale = Active ? Config.TimeScale : 1.0;
+        ApplyEffectiveScale(nowMsec);
+    }
+
+    public void TriggerCinematicSlow(float scale, float holdSeconds, float rampOutSeconds = 0.20f)
+    {
+        if (!float.IsFinite(scale) || scale <= 0f || scale > 1f)
+            throw new ArgumentOutOfRangeException(nameof(scale));
+        if (!float.IsFinite(holdSeconds) || holdSeconds <= 0f)
+            throw new ArgumentOutOfRangeException(nameof(holdSeconds));
+        if (!float.IsFinite(rampOutSeconds) || rampOutSeconds < 0f)
+            throw new ArgumentOutOfRangeException(nameof(rampOutSeconds));
+        if (IsInsideTree() && GetTree().Paused)
+            return;
+
+        ulong nowMsec = CombatClock.UnscaledNowMsec;
+        _cinematicStartedMsec = nowMsec;
+        _cinematicScale = scale;
+        _cinematicHoldMsec = holdSeconds * 1000.0;
+        _cinematicRampOutMsec = rampOutSeconds * 1000.0;
+        ApplyEffectiveScale(nowMsec);
+    }
+
+    public void ClearCinematicSlow()
+    {
+        _cinematicStartedMsec = null;
+        ApplyEffectiveScale(CombatClock.UnscaledNowMsec);
+    }
+
+    private float ComputeCinematicScale(ulong nowMsec)
+    {
+        if (_cinematicStartedMsec is not { } start)
+            return 1f;
+
+        double elapsedMsec = nowMsec - start;
+        if (elapsedMsec < _cinematicHoldMsec)
+            return _cinematicScale;
+        if (elapsedMsec >= _cinematicHoldMsec + _cinematicRampOutMsec)
+            return 1f;
+
+        float progress = (float)((elapsedMsec - _cinematicHoldMsec) / _cinematicRampOutMsec);
+        return Mathf.Lerp(_cinematicScale, 1f, progress);
+    }
+
+    private void ApplyEffectiveScale(ulong nowMsec)
+    {
+        CombatClock.Sync();
+        Engine.TimeScale = IsInsideTree() && GetTree().Paused
+            ? 1.0
+            : Math.Min(Active ? Config.TimeScale : 1.0, ComputeCinematicScale(nowMsec));
     }
 
     public void AddResource(float amount)
@@ -95,15 +155,17 @@ public partial class TimeSlowManager : Node
             return;
         }
 
-        _lastMsec = -1f;
-        Engine.TimeScale = Active ? Config.TimeScale : 1.0;
+        _lastMsec = null;
+        ApplyEffectiveScale(CombatClock.UnscaledNowMsec);
     }
 
     public void Reset()
     {
         Resource = Config.MaxResource;
         _activationArmed = true;
-        _lastMsec = -1f;
+        _lastMsec = null;
+        _cinematicStartedMsec = null;
+        CombatClock.Sync();
         Engine.TimeScale = 1.0;
         SetActive(false, "time resource reset");
     }
@@ -113,12 +175,14 @@ public partial class TimeSlowManager : Node
         if (what == NotificationPaused)
             HandlePaused();
         else if (what == NotificationUnpaused)
-            _lastMsec = -1f;
+            _lastMsec = null;
     }
 
     public override void _ExitTree()
     {
         Active = false;
+        _cinematicStartedMsec = null;
+        CombatClock.Sync();
         Engine.TimeScale = 1.0; // never leak a slowed engine state
     }
 
@@ -134,8 +198,10 @@ public partial class TimeSlowManager : Node
 
     private void HandlePaused()
     {
+        _cinematicStartedMsec = null;
+        CombatClock.Sync();
         Engine.TimeScale = 1.0;
-        _lastMsec = -1f;
+        _lastMsec = null;
         if (Active)
             SetActive(false, "time slow ended: paused");
     }

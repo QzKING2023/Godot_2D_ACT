@@ -275,6 +275,24 @@ public sealed partial class GeometricMenuPanel : CanvasLayer
         return panel;
     }
 
+    public override void _Ready()
+    {
+        ActInput.ActiveDeviceChanged += OnActiveDeviceChanged;
+    }
+
+    public override void _ExitTree()
+    {
+        ActInput.ActiveDeviceChanged -= OnActiveDeviceChanged;
+    }
+
+    public override void _Input(InputEvent @event)
+    {
+        if (ActInput.ObserveInputEvent(@event))
+            Redraw();
+    }
+
+    private void OnActiveDeviceChanged(InputDeviceKind _) => Redraw();
+
     public void Redraw() => _canvas?.QueueRedraw();
 
     public void PollStickNavigation()

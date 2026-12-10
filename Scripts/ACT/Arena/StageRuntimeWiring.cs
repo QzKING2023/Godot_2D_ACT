@@ -96,6 +96,11 @@ public static class StageRuntimeWiring
             enemyDisplayName);
     }
 
+    public static string FormatDefeatMessage()
+        => ActInput.ActiveDevice == InputDeviceKind.Gamepad
+            ? "已倒下 · 按 View 重置当前关"
+            : "已倒下 · 按 R 重置当前关";
+
     public static void WireFeedback(
         PlayerController player,
         TimeSlowManager timeSlow,
@@ -105,13 +110,29 @@ public static class StageRuntimeWiring
         ArgumentNullException.ThrowIfNull(timeSlow);
         ArgumentNullException.ThrowIfNull(hud);
 
-        player.CombatFeedback += hud.ReportCombat;
-        player.TimeResourceRefund += timeSlow.AddResource;
-        timeSlow.StateChanged += line =>
+        void OnTimeSlowStateChanged(string line)
         {
             GD.Print($"[TimeSlow] {line}");
-            hud.ReportTime(line);
-        };
+            if (GodotObject.IsInstanceValid(hud))
+                hud.ReportTime(line);
+        }
+
+        void OnHudTreeExiting()
+        {
+            hud.TreeExiting -= OnHudTreeExiting;
+            if (GodotObject.IsInstanceValid(player))
+            {
+                player.CombatFeedback -= hud.ReportCombat;
+                player.TimeResourceRefund -= timeSlow.AddResource;
+            }
+            if (GodotObject.IsInstanceValid(timeSlow))
+                timeSlow.StateChanged -= OnTimeSlowStateChanged;
+        }
+
+        player.CombatFeedback += hud.ReportCombat;
+        player.TimeResourceRefund += timeSlow.AddResource;
+        timeSlow.StateChanged += OnTimeSlowStateChanged;
+        hud.TreeExiting += OnHudTreeExiting;
     }
 
     public static bool HandleResetIfRequested(Node stage, TimeSlowManager timeSlow)

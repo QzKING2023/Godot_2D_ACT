@@ -4,7 +4,7 @@
 
 ## 战斗与时序契约
 
-- 战斗判定窗口、冷却与前摇倒计时基于 `Time.GetTicksMsec()` 真实时间戳计算，与帧率和 `Engine.TimeScale` 解耦。
+- 战斗判定窗口、冷却与倒计时由双轨可暂停时钟 `CombatClock` 驱动：`UnscaledNow`（`UnscaledNowMsec` / `UnscaledNowSeconds`）忽略 `Engine.TimeScale`，承载玩家判定/缓冲/土狼时间窗口、波次计时与 HUD 横幅；`WorldNow`（`WorldNowMsec` / `WorldNowSeconds`）按 `Engine.TimeScale` 缩放，承载敌人前摇/招式/架势与危险物引信；二者均在 `PauseMenuOverlay` 暂停期间严格冻结。
 - `Engine.TimeScale` 仅由 `TimeSlowManager` 独占控制；视觉顿帧、打击反馈与退出清理均在局部表现计时器内完成，确保退出场景后 `Engine.TimeScale` 归位为 `1.0`。
 
 ## 表现层接缝与领域语言

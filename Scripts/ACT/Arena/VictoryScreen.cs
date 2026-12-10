@@ -98,8 +98,11 @@ public partial class VictoryScreen : Node2D
             "荒原巨构与高塔王座厅的试炼全部完成",
             HorizontalAlignment.Center, 560f, 17, RuinGeometryPalette.HudTextLight with { A = 0.9f });
 
+        string victoryHint = ActInput.ActiveDevice == InputDeviceKind.Gamepad
+            ? "左摇杆 / 方向键 选择   A 确认   B 返回标题"
+            : "W / S 选择   Enter / Space / J 确认   R 立即再战   Esc 返回标题";
         canvas.DrawString(font, new Vector2(340f, 540f),
-            "W / S 选择   Enter / J / A 确认   R 立即再战   Esc / B 返回标题",
+            victoryHint,
             HorizontalAlignment.Center, 580f, 13, RuinGeometryPalette.HudTextLight with { A = 0.72f });
     }
 

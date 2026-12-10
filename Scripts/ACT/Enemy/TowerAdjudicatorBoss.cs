@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using ACTSpike.ACT.Combat;
 using ACTSpike.ACT.Visual;
@@ -72,6 +73,7 @@ public partial class TowerAdjudicatorBoss : EnemyController
 
     public override bool HasPosture => true;
     public int Phase { get; private set; } = 1;
+    public event Action<Vector2, Vector2>? DashWarped;
     public override bool IsInvulnerable => NowMsec < _overloadEndsAt;
     public override bool DefersFrontalSkillContact => CanBladeCounter;
     private bool CanBladeCounter => !IsInvulnerable && (State is EnemyState.Idle or EnemyState.Chase || IsInLateRecovery);
@@ -197,11 +199,14 @@ public partial class TowerAdjudicatorBoss : EnemyController
 
     private void BeginGroundShockwave(Vector2 target)
     {
+        Vector2 from = GlobalPosition;
         _shockwaveDirection = target.X >= (LeftEdge + RightEdge) * 0.5f ? 1 : -1;
         float edge = _shockwaveDirection > 0 ? LeftEdge : RightEdge;
         GlobalPosition = new Vector2(edge, ArenaGroundY - BodySize.Y * 0.5f);
         Velocity = Vector2.Zero;
         UpdateFacing();
+        if (from.DistanceTo(GlobalPosition) > 24f)
+            DashWarped?.Invoke(from, GlobalPosition);
         TryBeginTelegraph(GroundShockwave);
     }
 
@@ -328,9 +333,12 @@ public partial class TowerAdjudicatorBoss : EnemyController
             BeginDuelAttack(CrimsonThrust);
         else if (CurrentAttack == RingArray && TargetPlayer is { } player && IsInstanceValid(player))
         {
+            Vector2 from = GlobalPosition;
             float approachX = Mathf.Clamp(player.GlobalPosition.X - Facing * 215f, LeftEdge, RightEdge);
             GlobalPosition = GlobalPosition with { X = approachX };
             SetFacing(player.GlobalPosition.X >= approachX ? 1 : -1);
+            if (from.DistanceTo(GlobalPosition) > 24f)
+                DashWarped?.Invoke(from, GlobalPosition);
             BeginDuelAttack(FirstSlash);
         }
         else

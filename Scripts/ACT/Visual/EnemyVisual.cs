@@ -159,11 +159,12 @@ public partial class EnemyVisual : Node2D
             RuinGeometryPalette.HudPanelDark,
             RuinGeometryPalette.HudBossHp,
             OverheadBarSkew);
-        GeometricDraw.StrokePolygon(
+        GeometricDraw.StrokeSkewedRect(
             this,
-            GeometricDraw.BuildSkewedRect(barRect, OverheadBarSkew),
+            barRect,
+            OverheadBarSkew,
             RuinGeometryPalette.PlatformTopLit with { A = 0.68f },
-            width: 1.2f);
+            strokeWidth: 1.2f);
     }
 
     public override void _ExitTree()
@@ -217,22 +218,11 @@ public partial class EnemyVisual : Node2D
                 }
                 case BossAttackKind.BreakGrab:
                 {
-                    float range = e.CurrentAttack.Range;
-                    var dangerRect = new Rect2(-range, -58f, range * 2f, 116f);
-                    DrawRect(dangerRect, RuinGeometryPalette.TelegraphBreakGrabFill with { A = (0.14f + 0.16f * prog) * shimmer }, true);
-                    DrawRect(dangerRect, RuinGeometryPalette.HitCrimson with { A = shimmer }, false, 4f);
+                    Rect2 dangerRect = e.GetBreakGrabRect(includeLunge: true);
+                    Vector2 mark = new(e is TrainingTarget ? 0f : _facing * 68f, -10f);
+                    DrawBreakGrabTelegraph(dangerRect, prog, mark, new Vector2(68f, 22f), shimmer);
                     if (timeSlowActive)
-                    {
-                        var outerRect = new Rect2(-range - 4f, -62f, range * 2f + 8f, 124f);
-                        DrawRect(outerRect, RuinGeometryPalette.TimeSlowEdge with { A = 0.26f * shimmer }, false, 2f);
-                    }
-
-                    // Contracting crimson X mark (unblockable cue)
-                    float shrink = 22f + 46f * inv;
-                    Vector2 mark = new Vector2(_facing * 68f, -10f);
-                    Color xColor = RuinGeometryPalette.TelegraphBreakGrab with { A = shimmer };
-                    DrawLine(mark + new Vector2(-shrink, -shrink), mark + new Vector2(shrink, shrink), xColor, 5f, true);
-                    DrawLine(mark + new Vector2(shrink, -shrink), mark + new Vector2(-shrink, shrink), xColor, 5f, true);
+                        DrawRect(dangerRect.Grow(4f), RuinGeometryPalette.TimeSlowEdge with { A = 0.26f * shimmer }, false, 2f);
                     break;
                 }
                 case BossAttackKind.DelayedArea:
@@ -256,6 +246,10 @@ public partial class EnemyVisual : Node2D
             {
                 DrawCircle(Vector2.Zero, e.CurrentAttack.HazardRadius, RuinGeometryPalette.TelegraphDelayedAreaStrike);
             }
+            else if (e.CurrentAttackKind == BossAttackKind.BreakGrab)
+            {
+                DrawBreakGrabStrike(e.GetBreakGrabRect());
+            }
             else
             {
                 float ang = _facing > 0 ? 0f : Mathf.Pi;
@@ -263,6 +257,36 @@ public partial class EnemyVisual : Node2D
                 DrawArc(Vector2.Zero, e.CurrentAttack.Range * 0.85f, ang - 0.95f, ang + 0.95f, 22, strikeColor, 26f, true);
             }
         }
+    }
+
+    protected void DrawBreakGrabTelegraph(Rect2 bounds, float progress, Vector2 mark, Vector2 crossHalfSizes, float shimmer)
+    {
+        Color edge = RuinGeometryPalette.TelegraphBreakGrab with { A = shimmer };
+        Color fill = RuinGeometryPalette.TelegraphBreakGrabFill;
+        DrawRect(bounds, fill with { A = 0.14f * shimmer });
+
+        float anchorX = Mathf.Clamp(0f, bounds.Position.X, bounds.End.X);
+        float fillLeft = Mathf.Lerp(anchorX, bounds.Position.X, progress);
+        float fillRight = Mathf.Lerp(anchorX, bounds.End.X, progress);
+        DrawRect(new Rect2(fillLeft, bounds.Position.Y, fillRight - fillLeft, bounds.Size.Y), fill with { A = 0.36f * shimmer });
+        DrawRect(bounds, edge, false, 3f);
+        DrawLine(new Vector2(fillLeft, bounds.Position.Y), new Vector2(fillLeft, bounds.End.Y), edge, 3f);
+        DrawLine(new Vector2(fillRight, bounds.Position.Y), new Vector2(fillRight, bounds.End.Y), edge, 3f);
+
+        float finalSize = crossHalfSizes.Y;
+        float inset = Mathf.Min(finalSize, bounds.Size.X * 0.5f);
+        mark.X = Mathf.Clamp(mark.X, bounds.Position.X + inset, bounds.End.X - inset);
+        Vector2 frameHalfSize = Vector2.One * finalSize;
+        DrawRect(new Rect2(mark - frameHalfSize, frameHalfSize * 2f), edge with { A = 0.6f * shimmer }, false, 2f);
+        float size = Mathf.Lerp(crossHalfSizes.X, finalSize, progress);
+        DrawLine(mark - new Vector2(size, size), mark + new Vector2(size, size), edge, 5f, true);
+        DrawLine(mark - new Vector2(size, -size), mark + new Vector2(size, -size), edge, 5f, true);
+    }
+
+    protected void DrawBreakGrabStrike(Rect2 bounds)
+    {
+        DrawRect(bounds, RuinGeometryPalette.TelegraphBreakGrabFill with { A = 0.48f });
+        DrawRect(bounds, RuinGeometryPalette.TelegraphBreakGrab, false, 4f);
     }
 
     private void DrawMonolithBody()
@@ -284,18 +308,18 @@ public partial class EnemyVisual : Node2D
             ? RuinGeometryPalette.ForTelegraph(e.CurrentAttackKind)
             : e.IsDefeated ? RuinGeometryPalette.BossDefeatedEye : RuinGeometryPalette.BossEyeIdle;
 
-        GeometricDraw.FillPolygon(this, GeometricDraw.TransformPoints(LeftCorePoints, bodyOrigin), darkArmor);
-        GeometricDraw.FillPolygon(this, GeometricDraw.TransformPoints(RightCorePoints, bodyOrigin), litArmor);
+        GeometricDraw.FillTransformedPolygon(this, LeftCorePoints, darkArmor, bodyOrigin);
+        GeometricDraw.FillTransformedPolygon(this, RightCorePoints, litArmor, bodyOrigin);
 
         float shoulderLift = e.State == EnemyState.Telegraph
             ? -12f * e.TelegraphProgress
             : e.IsDefeated ? 8f : 0f;
         Vector2 shoulderOrigin = bodyOrigin + new Vector2(0f, shoulderLift);
-        GeometricDraw.FillPolygon(this, GeometricDraw.TransformPoints(LeftPauldronPoints, shoulderOrigin), darkArmor);
-        GeometricDraw.FillPolygon(this, GeometricDraw.TransformPoints(RightPauldronPoints, shoulderOrigin), pauldronLit);
+        GeometricDraw.FillTransformedPolygon(this, LeftPauldronPoints, darkArmor, shoulderOrigin);
+        GeometricDraw.FillTransformedPolygon(this, RightPauldronPoints, pauldronLit, shoulderOrigin);
 
         Vector2 eyeOrigin = bodyOrigin + new Vector2(_facing * 4f, e.IsDefeated ? 6f : 0f);
-        GeometricDraw.FillPolygon(this, GeometricDraw.TransformPoints(EyeSlitPoints, eyeOrigin), eyeColor);
+        GeometricDraw.FillTransformedPolygon(this, EyeSlitPoints, eyeColor, eyeOrigin);
     }
 
     private void OnStrikeActivated(EnemyStrikeCue _)

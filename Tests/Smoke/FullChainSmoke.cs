@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using ACTSpike.ACT.Audio;
 using ACTSpike.ACT.Combat;
+using ACTSpike.ACT.Config;
 using ACTSpike.ACT.Enemy;
 using ACTSpike.ACT.HUD;
 using ACTSpike.ACT.Player;
@@ -31,12 +32,14 @@ public static class FullChainSmoke
         new("res://Scenes/Tutorial/Skill.tscn", typeof(TutorialStage), ExpectGameplayNodes: true, "res://Scenes/Tutorial/Defense.tscn"),
         new("res://Scenes/Tutorial/Defense.tscn", typeof(TutorialStage), ExpectGameplayNodes: true, "res://Scenes/Tutorial/Dodge.tscn"),
         new("res://Scenes/Tutorial/Dodge.tscn", typeof(TutorialStage), ExpectGameplayNodes: true, "res://Scenes/Tutorial/PerfectDefense.tscn"),
-        new("res://Scenes/Tutorial/PerfectDefense.tscn", typeof(TutorialStage), ExpectGameplayNodes: true, "res://Scenes/Tutorial/TimeSlow.tscn"),
+        new("res://Scenes/Tutorial/PerfectDefense.tscn", typeof(TutorialStage), ExpectGameplayNodes: true, "res://Scenes/Tutorial/DelayedArea.tscn"),
+        new("res://Scenes/Tutorial/DelayedArea.tscn", typeof(TutorialStage), ExpectGameplayNodes: true, "res://Scenes/Tutorial/TimeSlow.tscn"),
         new("res://Scenes/Tutorial/TimeSlow.tscn", typeof(TutorialStage), ExpectGameplayNodes: true, "res://Scenes/Tutorial/Combat.tscn"),
         new("res://Scenes/Tutorial/Combat.tscn", typeof(TutorialStage), ExpectGameplayNodes: true, "res://Scenes/FormalRoute.tscn"),
         new("res://Scenes/FormalRoute.tscn", typeof(FormalStage), ExpectGameplayNodes: true, "res://Scenes/FormalEncounter.tscn"),
         new("res://Scenes/FormalEncounter.tscn", typeof(FormalStage), ExpectGameplayNodes: true, "res://Scenes/CoreLoop.tscn"),
         new("res://Scenes/CoreLoop.tscn", typeof(TestArena), ExpectGameplayNodes: true),
+        new("res://Scenes/TowerApproachEncounter.tscn", typeof(FormalStage), ExpectGameplayNodes: true, "res://Scenes/TowerThroneRoom.tscn"),
         new("res://Scenes/TowerThroneRoom.tscn", typeof(TowerThroneRoom), ExpectGameplayNodes: true, "res://Scenes/Victory.tscn"),
         new("res://Scenes/Victory.tscn", typeof(VictoryScreen), ExpectGameplayNodes: false)
     };
@@ -362,6 +365,152 @@ public static class FullChainSmoke
             AudioStreamWav stream = ProceduralSfxBank.GetStream(id);
             if (pcm.Length == 0 || stream.Data.Length == 0)
                 failures.Add($"audio cue {id} produced empty buffer (pcm={pcm.Length}, wavBytes={stream.Data.Length})");
+        }
+    }
+
+    /// <summary>Verifies pause clock freeze, 0.35x dual-track clock ratio, and unscaled player dodge compensation.</summary>
+    [SmokeProbe(130)]
+    public static void CheckPauseAndTimeSlowContracts(Node host, Action<string> fail)
+    {
+        var failures = new List<string>();
+        CheckPauseFreezeAndDualTrackClock(host, failures);
+        if (failures.Count == 0)
+        {
+            GD.Print("[Smoke] PASS pause/time-slow dual-track (CombatClock pause freeze, 0.35x WorldNow ratio, unscaled player dodge compensation)");
+            return;
+        }
+
+        foreach (string reason in failures)
+            fail($"full-chain: {reason}");
+    }
+
+    private static void CheckPauseFreezeAndDualTrackClock(Node host, List<string> failures)
+    {
+        const float floorY = 560f;
+        var stage = new Node2D { Name = "CombatClockProbeStage" };
+        var floor = new StaticBody2D
+        {
+            Name = "ProbeFloor",
+            Position = new Vector2(640f, floorY + 20f),
+            CollisionLayer = CombatCollisionMasks.WorldGeometry,
+            CollisionMask = CombatCollisionMasks.None
+        };
+        floor.AddChild(new CollisionShape2D
+        {
+            Shape = new RectangleShape2D { Size = new Vector2(1200f, 40f) }
+        });
+
+        var windows = new CombatWindowConfig
+        {
+            BossSpawnSeconds = 0f,
+            EnemyInitialDelaySeconds = 0f,
+            NormalAttackTelegraphSeconds = 1.0f,
+            DodgeSeconds = 0.25f
+        };
+        var timeSlow = new TimeSlowManager { Name = "ProbeTimeSlow", Config = new TimeSlowConfig() };
+        var player = new PlayerController
+        {
+            Name = "ProbePlayer",
+            Position = new Vector2(400f, floorY - 23f),
+            Windows = windows,
+            TimeSlow = timeSlow.Config
+        };
+        var enemy = new EnemyController
+        {
+            Name = "ProbeEnemy",
+            Position = new Vector2(480f, floorY - 50f)
+        };
+
+        stage.AddChild(floor);
+        stage.AddChild(timeSlow);
+        stage.AddChild(player);
+        stage.AddChild(enemy);
+        var pauseMenu = PauseMenuOverlay.Attach(stage, timeSlow);
+        host.AddChild(stage);
+
+        try
+        {
+            // 1. PauseMenuOverlay.Open() -> OS.DelayMsec(80) -> Close(): clocks freeze & telegraph does not advance
+            enemy.Bind(player, windows);
+            enemy._PhysicsProcess(0.016); // Spawn -> Idle
+            enemy._PhysicsProcess(0.016); // Idle -> Telegraph
+            if (enemy.State != EnemyState.Telegraph)
+                failures.Add($"CombatClock pause probe enemy failed to enter Telegraph (state={enemy.State})");
+
+            OS.DelayMsec(20);
+            pauseMenu.Open();
+            ulong unscaledBefore = CombatClock.UnscaledNowMsec;
+            ulong worldBefore = CombatClock.WorldNowMsec;
+            float progressBefore = enemy.TelegraphProgress;
+            OS.DelayMsec(80);
+            ulong unscaledAfter = CombatClock.UnscaledNowMsec;
+            ulong worldAfter = CombatClock.WorldNowMsec;
+            float progressAfter = enemy.TelegraphProgress;
+            pauseMenu.Close();
+
+            if (unscaledAfter != unscaledBefore || worldAfter != worldBefore || !Mathf.IsEqualApprox(progressAfter, progressBefore))
+            {
+                failures.Add($"CombatClock did not freeze during pause: unscaled={unscaledBefore}->{unscaledAfter} world={worldBefore}->{worldAfter} telegraph={progressBefore:0.000}->{progressAfter:0.000}");
+            }
+
+            // 2. Engine.TimeScale = 0.35 -> OS.DelayMsec(100): WorldNow advances ~0.35x of UnscaledNow
+            CombatClock.SetPaused(false);
+            CombatClock.Sync();
+            Engine.TimeScale = 0.35;
+            ulong u0 = CombatClock.UnscaledNowMsec;
+            ulong w0 = CombatClock.WorldNowMsec;
+            OS.DelayMsec(100);
+            ulong uDelta = CombatClock.UnscaledNowMsec - u0;
+            ulong wDelta = CombatClock.WorldNowMsec - w0;
+            if (uDelta < 80 || Math.Abs(wDelta - uDelta * 0.35) > 4.0)
+                failures.Add($"CombatClock 0.35x scaling mismatch: uDelta={uDelta}ms wDelta={wDelta}ms");
+
+            // 3. Player dodge horizontal displacement under 0.35x stays compensated to match 1.0x
+            //    Note: inside synchronous _Ready(), MoveAndSlide() uses ambient GetProcessDeltaTime()
+            //    which is not yet re-scaled by mid-frame Engine.TimeScale changes, whereas real physics
+            //    ticks scale delta by Engine.TimeScale. Verify both invScale velocity feed (dx * TimeScale == normalDx)
+            //    and post-step logical Velocity restoration (Velocity.X == DodgeSpeed).
+            CombatClock.Sync();
+            Engine.TimeScale = 1.0;
+            (float normalDodgeDx, float normalEndVx) = MeasureSingleDodgeStep(player);
+
+            CombatClock.Sync();
+            Engine.TimeScale = 0.35;
+            (float slowDodgeDx, float slowEndVx) = MeasureSingleDodgeStep(player);
+            float compensatedRealTickDx = slowDodgeDx * (float)Engine.TimeScale;
+
+            if (normalDodgeDx <= 1f ||
+                Mathf.Abs(compensatedRealTickDx - normalDodgeDx) > normalDodgeDx * 0.05f ||
+                !Mathf.IsEqualApprox(normalEndVx, player.DodgeSpeed) ||
+                !Mathf.IsEqualApprox(slowEndVx, player.DodgeSpeed))
+            {
+                failures.Add($"player dodge compensation mismatch under time slow: normalDx={normalDodgeDx:0.00} rawSlowDx={slowDodgeDx:0.00} compensatedDx={compensatedRealTickDx:0.00} normalVx={normalEndVx:0.0} slowVx={slowEndVx:0.0}");
+            }
+        }
+        finally
+        {
+            Godot.Input.ParseInputEvent(new InputEventAction { Action = "dodge", Pressed = false });
+            Godot.Input.FlushBufferedEvents();
+            CombatClock.Sync();
+            Engine.TimeScale = 1.0;
+            CombatClock.SetPaused(false);
+            if (stage.GetParent() == host)
+                host.RemoveChild(stage);
+            stage.Free();
+        }
+
+        static (float Dx, float EndVx) MeasureSingleDodgeStep(PlayerController p)
+        {
+            p.ResetTo(new Vector2(400f, floorY - 23f));
+            p._PhysicsProcess(0.05);
+            float startX = p.GlobalPosition.X;
+            Godot.Input.ParseInputEvent(new InputEventAction { Action = "dodge", Pressed = true });
+            Godot.Input.FlushBufferedEvents();
+            p._Process(0.016);
+            p._PhysicsProcess(0.016 * Engine.TimeScale);
+            Godot.Input.ParseInputEvent(new InputEventAction { Action = "dodge", Pressed = false });
+            Godot.Input.FlushBufferedEvents();
+            return (p.GlobalPosition.X - startX, p.Velocity.X);
         }
     }
 }

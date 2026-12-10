@@ -413,13 +413,13 @@ public partial class SmokeTest : Node
 
             case Phase.AwaitAreaTelegraph:
                 if (Enemy.State != EnemyState.Telegraph)
-                    Player.Position = Enemy.Position - new Vector2(300, 0);
+                    Player.Position = AreaProbePosition(-300f);
                 if (BeginExpectedTelegraph(BossAttackKind.DelayedArea, now))
                 {
                     _playerHpBeforeStrike = Player.Hp;
                     // Moving beyond the configured hazard radius demonstrates
                     // the valid response for the delayed area attack.
-                    Player.Position = Enemy.Position + new Vector2(300, 0);
+                    Player.Position = AreaProbePosition(300f);
                     if (!_jumpProbeUsed)
                     {
                         _jumpProbeUsed = true;
@@ -512,7 +512,7 @@ public partial class SmokeTest : Node
                     // so the full 28 HP two-phase boss fight finishes well within the headless smoke frame budget.
                     Player.Position = Enemy.Position - new Vector2(95, 0);
                     _enemyHpBeforeAttack = Enemy.Hp;
-                    if (!_skillProbeUsed || Enemy.Hp > 1f)
+                    if (Player.IsSkillReady && (!_skillProbeUsed || Enemy.Hp > 1f))
                     {
                         _skillProbeUsed = true;
                         Tap("skill", 0.02f);
@@ -625,6 +625,16 @@ public partial class SmokeTest : Node
         _phaseStart = now;
         if (next is not (Phase.AwaitNormalTelegraph or Phase.AwaitBreakTelegraph or Phase.AwaitAreaTelegraph or Phase.AwaitBlockTelegraph))
             _telegraphStartedAt = -1f;
+    }
+
+    private Vector2 AreaProbePosition(float preferredOffset)
+    {
+        float wallClearance = 40f + Player.CombatBodyBounds.Size.X * 0.5f;
+        float preferredX = Enemy.Position.X + preferredOffset;
+        float x = preferredX >= wallClearance && preferredX <= TestArena.ArenaWidth - wallClearance
+            ? preferredX
+            : Enemy.Position.X - preferredOffset;
+        return new Vector2(x, Enemy.Position.Y);
     }
 
     private static void DisposeProbe<T>(ref T? probe) where T : Node
