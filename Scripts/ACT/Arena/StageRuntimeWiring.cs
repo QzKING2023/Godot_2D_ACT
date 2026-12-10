@@ -48,6 +48,7 @@ public static class StageRuntimeWiring
         ArgumentNullException.ThrowIfNull(timeSlow);
         ArgumentNullException.ThrowIfNull(camera);
 
+        player.TrySpendSkillResource = timeSlow.TrySpendSkillResource;
         player.Visual?.BindTimeSlow(timeSlow);
         roster.BindTimeSlow(timeSlow);
         CombatFeedbackLayer.AttachRoster(stage, player, roster, timeSlow, camera);

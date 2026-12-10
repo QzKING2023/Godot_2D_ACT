@@ -9,7 +9,14 @@ public partial class CombatWindowConfig : Resource
     [Export] public float AttackActiveSeconds { get; set; } = 0.18f;
     [Export] public float AttackRecoverySeconds { get; set; } = 0.10f;
     [Export] public float DodgeSeconds { get; set; } = 0.25f;
-    [Export] public float PerfectDodgeSeconds { get; set; } = 0.25f;
+    [Export] public float PerfectDodgeSeconds { get; set; } = 0.15f;
+    [Export] public float DodgeCooldownSeconds { get; set; } = 0.16f;
+    [Export] public float SkillAimSlowDelaySeconds { get; set; } = 0.10f;
+    [Export] public float ComboChainWindowSeconds { get; set; } = 0.48f;
+    [Export] public float ComboFinisherDamageMultiplier { get; set; } = 2f;
+    [Export] public float ComboFinisherPostureBonus { get; set; } = 8f;
+    [Export] public float ComboFinisherActiveSeconds { get; set; } = 0.22f;
+    [Export] public float ComboFinisherRecoverySeconds { get; set; } = 0.16f;
     [Export] public float SkillSeconds { get; set; } = 0.30f;
     [Export] public float SkillCooldownSeconds { get; set; } = 0.45f;
     [Export] public float SkillSpeed { get; set; } = 850f;

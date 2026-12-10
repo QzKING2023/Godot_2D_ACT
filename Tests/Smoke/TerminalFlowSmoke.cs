@@ -19,6 +19,7 @@ public static class TerminalFlowSmoke
         try
         {
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            await CheckPlayerHandling(tree);
             // The startup redirect and guardian smoke have already run. Exercise normal menu routing.
             OS.SetEnvironment("ACT_SMOKE", "0");
             var title = await CheckRoutes(tree);
@@ -39,6 +40,85 @@ public static class TerminalFlowSmoke
         {
             OS.SetEnvironment("ACT_SMOKE", smokeSetting);
         }
+    }
+
+    private static async Task CheckPlayerHandling(SceneTree tree)
+    {
+        var arena = tree.CurrentScene;
+        arena.ProcessMode = Node.ProcessModeEnum.Disabled;
+        var fixture = new Node2D();
+        tree.Root.AddChild(fixture);
+        var environment = new RuinEnvironmentLayer();
+        fixture.AddChild(environment);
+        environment.AddFacetedStaticBody(fixture, new Rect2(3000f, 500f, 1200f, 40f));
+        environment.AddFacetedStaticBody(fixture, new Rect2(3200f, 400f, 280f, 18f), oneWayCollision: true);
+        var player = new PlayerController { Position = new Vector2(3300f, 377f) };
+        fixture.AddChild(player);
+
+        await WaitUntil(tree, player.IsOnFloor, "player on one-way platform");
+        SetAction("move_down", true);
+        SetAction("jump", true);
+        await WaitUntil(tree, () => player.Position.Y > 385f, "drop through one-way platform");
+        SetAction("move_down", false);
+        SetAction("jump", false);
+        await WaitUntil(tree, player.IsOnFloor, "player on solid floor below platform");
+
+        SetAction("jump", true);
+        await WaitUntil(tree, () => player.Velocity.Y < -350f, "jump launch");
+        float heldVelocity = player.Velocity.Y;
+        SetAction("jump", false);
+        await WaitUntil(tree, () => player.Velocity.Y > heldVelocity * 0.60f, "jump cut on release");
+        Require(player.Velocity.Y < -140f, "jump cut must occur during early ascent");
+        await WaitUntil(tree, player.IsOnFloor, "player to land after jump cut");
+
+        SetAction("dodge", true);
+        await WaitUntil(tree, () => player.State == PlayerState.Dodge, "dodge start");
+        SetAction("dodge", false);
+        float started = player.BuildDefenseSnapshot().DodgeStartedAtSec;
+        await WaitUntil(tree, () => CombatClock.UnscaledNowSeconds - started >= 0.17f, "normal dodge window");
+        player.TryReceiveEnemyAttack(15f, out var dodge);
+        Require(dodge.Result == DefenseResult.Dodged && dodge.DamageToHp == 0f &&
+            dodge.TimeResourceRefund == 0f, "late dodge must avoid damage without refund");
+        await WaitUntil(tree, () => player.State != PlayerState.Dodge, "dodge end");
+        SetAction("dodge", true);
+        await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
+        Require(!player.IsDodgeReady && player.State != PlayerState.Dodge, "dodge cooldown must prevent chaining");
+        SetAction("dodge", false);
+        await WaitUntil(tree, () => player.IsDodgeReady, "dodge cooldown expiry");
+
+        player.ResetTo(new Vector2(3550f, 477f));
+        var boss = new TowerAdjudicatorBoss { Position = new Vector2(3620f, 450f) };
+        fixture.AddChild(boss);
+        player.Windows.EnemyInitialDelaySeconds = 0f;
+        boss.Bind(player, player.Windows);
+        await WaitUntil(tree, () => boss.State == EnemyState.Telegraph, "combo target in windup");
+        boss.SetPhysicsProcess(false);
+        var hits = new System.Collections.Generic.List<float>();
+        var posture = new System.Collections.Generic.List<float>();
+        player.AttackLanded += cue => hits.Add(cue.Damage);
+        boss.PostureReduced += cue => posture.Add(cue.Amount);
+        for (int step = 1; step <= 3; step++)
+        {
+            SetAction("move_right", true);
+            SetAction("attack", true);
+            await WaitUntil(tree, () => player.State == PlayerState.Attack, "combo attack");
+            Require(player.ComboStep == step, $"expected combo step {step}");
+            SetAction("attack", false);
+            SetAction("move_right", false);
+            SetAction("move_left", true);
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            await tree.ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
+            await WaitUntil(tree, () => hits.Count >= step, "combo hit");
+            Require(player.Facing == 1 && hits[step - 1] == (step == 3 ? 2f : 1f),
+                $"combo step {step} facing or damage mismatch");
+            Require(posture.Count == step && posture[step - 1] == (step == 1 ? 6f : step == 2 ? 8f : 14f),
+                $"combo step {step} posture mismatch");
+            SetAction("move_left", false);
+            await WaitUntil(tree, () => player.State != PlayerState.Attack, "combo recovery");
+        }
+        fixture.QueueFree();
+        arena.ProcessMode = Node.ProcessModeEnum.Inherit;
+        GD.Print("[Smoke] PASS player handling (late dodge, cooldown, 1-2-3 combo, locked facing, jump cut, platform drop)");
     }
 
     private static async Task<TitleScreen> CheckRoutes(SceneTree tree)

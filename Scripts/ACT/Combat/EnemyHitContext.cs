@@ -21,7 +21,8 @@ public readonly record struct EnemyHitContext(
     bool IsDirectionalSkill = false,
     bool CrossedTargetCenterline = false,
     bool BypassFrontalDefense = false,
-    bool IsReflectedProjectile = false)
+    bool IsReflectedProjectile = false,
+    float SlashPostureBonus = 0f)
 {
     public const float CenterlineEpsilon = 0.01f;
 

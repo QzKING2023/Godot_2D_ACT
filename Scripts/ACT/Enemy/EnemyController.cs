@@ -550,7 +550,7 @@ public partial class EnemyController : CharacterBody2D
             else if (hit.IsDirectionalSkill)
                 ReducePosture(16f, EnemyPostureSource.DirectionalSkill);
             else if (hit.IsFrontalStrike(GlobalPosition, Facing))
-                ReducePosture(6f, EnemyPostureSource.FrontalSlash);
+                ReducePosture(6f + hit.SlashPostureBonus, EnemyPostureSource.FrontalSlash);
         }
 
         if (!IsShieldBroken && !IsPostureBroken && ShouldEnterHitstunOnDamage())

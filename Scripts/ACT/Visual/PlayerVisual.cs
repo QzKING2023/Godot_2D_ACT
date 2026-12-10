@@ -59,6 +59,7 @@ public partial class PlayerVisual : Node2D
     private float _slashTimer;
     private float _slashDuration = 0.20f;
     private bool _slashIsSkill;
+    private int _comboStep;
     private Vector2 _slashDirection = Vector2.Right;
     private float _hitFlash;
     private float _shieldPulse;
@@ -301,13 +302,15 @@ public partial class PlayerVisual : Node2D
         if (_slashTimer > 0f)
         {
             float t = Mathf.Clamp(_slashTimer / _slashDuration, 0f, 1f);
-            float radius = _slashIsSkill ? 68f : 56f;
+            float radius = _slashIsSkill || _comboStep == 3 ? 74f : 56f;
             Vector2 dir = _slashDirection.LengthSquared() > 0.01f
                 ? _slashDirection.Normalized()
                 : new Vector2(_player.Facing, 0f);
             Vector2 center = _slashIsSkill ? dir * 8f : new Vector2(_player.Facing * 34f, -4f);
-            float baseAng = dir.Angle();
-            DrawArc(center, radius, baseAng - 1.15f, baseAng + 1.05f, 20, RuinGeometryPalette.SlashOuterGold with { A = t }, 14f * t, true);
+            float sweep = (1f - t) * (_comboStep == 3 ? 1.6f : 1.1f);
+            float sweepDirection = _comboStep == 2 ? -1f : 1f;
+            float baseAng = dir.Angle() + (sweep - 0.55f) * sweepDirection * Mathf.Sign(dir.X);
+            DrawArc(center, radius, baseAng - (_comboStep == 3 ? 1.55f : 1.15f), baseAng + 1.05f, 20, RuinGeometryPalette.SlashOuterGold with { A = t }, 14f * t, true);
             DrawArc(center, radius - 10f, baseAng - 0.95f, baseAng + 0.85f, 16, RuinGeometryPalette.SlashInnerGold with { A = t * 0.9f }, 5f * t, true);
         }
 
@@ -337,6 +340,7 @@ public partial class PlayerVisual : Node2D
         _slashDuration = Mathf.Max(0.05f, cue.DurationSeconds);
         _slashTimer = _slashDuration;
         _slashIsSkill = cue.IsSkill;
+        _comboStep = cue.ComboStep;
         _slashDirection = cue.Direction.LengthSquared() > 0.01f
             ? cue.Direction.Normalized()
             : new Vector2(_player?.Facing ?? 1, 0f);

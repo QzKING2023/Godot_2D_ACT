@@ -6,6 +6,8 @@ namespace ACTSpike.ACT.Audio;
 public enum CombatSfxId
 {
     PlayerSlash,
+    PlayerBackhand,
+    PlayerFinisher,
     PlayerSkillDash,
     PlayerHit,
     PlayerDamaged,

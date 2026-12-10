@@ -794,9 +794,6 @@ public static partial class LockGateEncounterSmoke
                     break;
 
                 case Stage.WaitJumpLand:
-                    if (_frames == 2)
-                        SendAction("jump", false);
-
                     if (_frames >= 10 &&
                         _player.IsOnFloor() &&
                         _player.Position.X >= _rightPlat.Position.X + 4f &&

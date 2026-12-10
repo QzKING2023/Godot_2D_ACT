@@ -145,6 +145,14 @@ public partial class TimeSlowManager : Node
         Resource = Mathf.Clamp(Resource + amount, 0f, Config.MaxResource);
     }
 
+    public bool TrySpendSkillResource()
+    {
+        if (Resource < Config.SkillResourceCost)
+            return false;
+        AddResource(-Config.SkillResourceCost);
+        return true;
+    }
+
     public float ResourceFraction => Resource / Config.MaxResource;
 
     public void SetPaused(bool paused)

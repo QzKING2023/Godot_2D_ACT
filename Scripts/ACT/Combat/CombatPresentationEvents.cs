@@ -25,7 +25,8 @@ public readonly record struct PlayerAttackCue(
     bool IsSkill,
     Vector2 Origin,
     Vector2 Direction,
-    float DurationSeconds);
+    float DurationSeconds,
+    int ComboStep = 1);
 
 /// <summary>Read-only presentation cue emitted when a player attack or skill connects with an enemy.</summary>
 public readonly record struct PlayerHitCue(

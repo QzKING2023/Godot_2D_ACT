@@ -52,6 +52,8 @@ public static class ProceduralSfxBank
         (float[] raw, float targetPeak, float attackSec, float releaseSec) = id switch
         {
             CombatSfxId.PlayerSlash => (SynthesizeSlash(isSkill: false, id), 0.68f, 0.004f, 0.025f),
+            CombatSfxId.PlayerBackhand => (SynthesizeSlash(isSkill: false, id), 0.68f, 0.004f, 0.025f),
+            CombatSfxId.PlayerFinisher => (SynthesizeSlash(isSkill: false, id), 0.86f, 0.004f, 0.050f),
             CombatSfxId.PlayerSkillDash => (SynthesizeSlash(isSkill: true, id), 0.78f, 0.006f, 0.045f),
             CombatSfxId.PlayerHit => (SynthesizeImpact(heavyWarning: false, id), 0.75f, 0.002f, 0.030f),
             CombatSfxId.PlayerDamaged => (SynthesizeImpact(heavyWarning: true, id), 0.82f, 0.003f, 0.050f),
@@ -81,7 +83,9 @@ public static class ProceduralSfxBank
 
     private static float[] SynthesizeSlash(bool isSkill, CombatSfxId seedId)
     {
-        float duration = isSkill ? 0.24f : 0.13f;
+        bool heavy = seedId == CombatSfxId.PlayerFinisher;
+        float pitch = heavy ? 0.64f : seedId == CombatSfxId.PlayerBackhand ? 1.22f : 1f;
+        float duration = isSkill || heavy ? 0.24f : 0.13f;
         int n = SampleCount(duration);
         var buf = new float[n];
         uint rng = SeedFor(seedId);
@@ -96,16 +100,16 @@ public static class ProceduralSfxBank
         {
             float t = (float)i / n;
             float env = MathF.Pow(1f - t, isSkill ? 1.25f : 1.7f) * SmoothAttack(t, 0.06f);
-            float cutoff = startHz * MathF.Pow(endHz / startHz, t);
+            float cutoff = pitch * startHz * MathF.Pow(endHz / startHz, t);
             float noise = NextWhiteNoise(ref rng);
             float band = filter.StepBandpass(noise, cutoff, q: isSkill ? 0.50f : 0.60f);
 
             float bladeHz = Mathf.Lerp(isSkill ? 680f : 920f, isSkill ? 140f : 360f, t);
-            bladePhase += TwoPi * bladeHz / SampleRate;
+            bladePhase += TwoPi * pitch * bladeHz / SampleRate;
             float blade = MathF.Sin(bladePhase) * 0.18f * MathF.Pow(1f - t, 2.2f);
 
             float sub = 0f;
-            if (isSkill)
+            if (isSkill || heavy)
             {
                 float subHz = Mathf.Lerp(230f, 82f, t);
                 subPhase += TwoPi * subHz / SampleRate;

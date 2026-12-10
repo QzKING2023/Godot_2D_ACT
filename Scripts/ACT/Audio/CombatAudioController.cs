@@ -309,7 +309,13 @@ public partial class CombatAudioController : Node
     }
 
     private void OnAttackStarted(PlayerAttackCue cue)
-        => Play(cue.IsSkill ? CombatSfxId.PlayerSkillDash : CombatSfxId.PlayerSlash);
+        => Play(cue switch
+        {
+            { IsSkill: true } => CombatSfxId.PlayerSkillDash,
+            { ComboStep: 2 } => CombatSfxId.PlayerBackhand,
+            { ComboStep: 3 } => CombatSfxId.PlayerFinisher,
+            _ => CombatSfxId.PlayerSlash
+        });
 
     private void OnAttackLanded(PlayerHitCue cue)
         => Play(CombatSfxId.PlayerHit);

@@ -793,7 +793,10 @@ public partial class CombatFeedbackLayer : Node2D
         Vector2 dir = cue.Direction.LengthSquared() > 0.01f
             ? cue.Direction.Normalized()
             : new Vector2(_player?.Facing ?? 1, 0f);
-        SpawnBurst(cue.Origin + dir * 36f + new Vector2(0f, -4f), 8, RuinGeometryPalette.PlayerBlade, 240f, ParticleShape.Spark);
+        bool finisher = cue.ComboStep == 3;
+        Vector2 sweep = new(dir.X, cue.ComboStep == 2 ? 0.5f : -0.5f);
+        SpawnDirectionalBurst(cue.Origin + dir * 36f, sweep.Normalized(), 0.8f,
+            finisher ? 14 : 8, RuinGeometryPalette.PlayerBlade, finisher ? 350f : 240f, ParticleShape.Spark);
     }
 
     private void OnPlayerAttackLanded(PlayerHitCue cue)

@@ -14,5 +14,6 @@ public partial class TimeSlowConfig : Resource
     [Export] public float DrainPerSecond { get; set; } = 30f;
     [Export] public float RegenPerSecond { get; set; } = 12f;
     [Export] public float MinResourceToActivate { get; set; } = 10f;
+    [Export] public float SkillResourceCost { get; set; } = 15f;
     [Export] public float PerfectDodgeRefund { get; set; } = 20f;
 }

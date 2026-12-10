@@ -45,6 +45,7 @@ public static class ActInput
         return Godot.Input.GetVector("move_left", "move_right", "move_up", "move_down");
     }
 
+    public static bool JumpHeld() => Godot.Input.IsActionPressed("jump");
     public static bool JumpPressed() => Godot.Input.IsActionJustPressed("jump");
     public static bool AttackPressed() => Godot.Input.IsActionJustPressed("attack");
     public static bool DodgePressed() => Godot.Input.IsActionJustPressed("dodge");
