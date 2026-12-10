@@ -735,12 +735,13 @@ public partial class PlayerController : CharacterBody2D
         float incomingDamage,
         BossAttackKind attackKind,
         AttackDeliveryKind deliveryKind,
-        out AttackResolution resolution)
-        => TryReceiveEnemyAttack(incomingDamage, attackKind, deliveryKind, out resolution, 1f, true);
+        out AttackResolution resolution,
+        string attackName = "普通攻击")
+        => TryReceiveEnemyAttack(incomingDamage, attackKind, deliveryKind, out resolution, 1f, true, attackName);
 
     public bool TryReceiveEnemyAttack(in BossAttackDefinition attack, out AttackResolution resolution)
         => TryReceiveEnemyAttack(attack.Damage, attack.Kind, AttackDeliveryKind.Melee, out resolution,
-            attack.GuardDamageMultiplier, attack.StaggersOnPerfectBlock);
+            attack.GuardDamageMultiplier, attack.StaggersOnPerfectBlock, attack.Name);
 
     private bool TryReceiveEnemyAttack(
         float incomingDamage,
@@ -748,12 +749,13 @@ public partial class PlayerController : CharacterBody2D
         AttackDeliveryKind deliveryKind,
         out AttackResolution resolution,
         float guardDamageMultiplier,
-        bool staggersOnPerfectBlock)
+        bool staggersOnPerfectBlock,
+        string attackName)
     {
         var snapshot = BuildDefenseSnapshot();
         resolution = CombatResolver.Resolve(snapshot, incomingDamage, Windows, TimeSlow, attackKind, deliveryKind,
             guardDamageMultiplier, staggersOnPerfectBlock);
-        ApplyResolution(incomingDamage, attackKind, deliveryKind, resolution, snapshot.IsBlocking);
+        ApplyResolution(incomingDamage, attackKind, deliveryKind, resolution, snapshot.IsBlocking, attackName);
         return resolution.Result != DefenseResult.Hit; // false = clean hit landed
     }
 
@@ -762,8 +764,10 @@ public partial class PlayerController : CharacterBody2D
         BossAttackKind attackKind,
         AttackDeliveryKind deliveryKind,
         in AttackResolution resolution,
-        bool wasBlocking)
+        bool wasBlocking,
+        string attackName)
     {
+        float hpBefore = Hp;
         bool guardBroken = false;
         switch (resolution.Result)
         {
@@ -807,7 +811,7 @@ public partial class PlayerController : CharacterBody2D
             Result: resolution.Result,
             AttackKind: attackKind,
             IncomingDamage: incomingDamage,
-            DamageToHp: resolution.DamageToHp,
+            DamageToHp: hpBefore - Hp,
             DamageToGuard: resolution.DamageToGuard,
             GuardBroken: guardBroken,
             IsDown: IsDown,
@@ -816,7 +820,8 @@ public partial class PlayerController : CharacterBody2D
             ProjectileReflected: resolution.ProjectileReflected,
             IsBladeClash: resolution.Result == DefenseResult.PerfectBlocked && deliveryKind == AttackDeliveryKind.Melee &&
                 !resolution.EnemyStaggered,
-            WasBlocking: wasBlocking));
+            WasBlocking: wasBlocking,
+            AttackName: attackName));
     }
 
     private void EnterHitstun(string reason)

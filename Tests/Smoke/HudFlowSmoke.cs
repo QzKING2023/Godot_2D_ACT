@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using ACTSpike.ACT.Arena;
 using ACTSpike.ACT.Combat;
 using ACTSpike.ACT.Config;
+using ACTSpike.ACT.Core;
 using ACTSpike.ACT.Enemy;
 using ACTSpike.ACT.Input;
 using ACTSpike.ACT.Player;
@@ -31,7 +32,7 @@ public static class HudFlowSmoke
 
         if (failures.Count == 0)
         {
-            GD.Print("[Smoke] PASS HUD/Title/Pause/Victory flow, pause-safe TimeSlow, and F3 debug toggle");
+            GD.Print("[Smoke] PASS HUD/Title/Pause/Victory flow, combat rating boundaries, pause-safe TimeSlow, and F3 debug toggle");
             return;
         }
 
@@ -486,6 +487,35 @@ public static class HudFlowSmoke
         }
 
         Node node = packed.Instantiate();
+        var telemetry = new CombatTelemetry(CombatRunMode.BossChallenge);
+        telemetry.BeginCombat();
+        telemetry.RecordDefense(new PlayerDefenseCue(DefenseResult.Hit, BossAttackKind.Normal, 15f, 15f, 0f,
+            false, false, Vector2.Zero, AttackName: "跃退飞刃阵"));
+        telemetry.RecordDefense(new PlayerDefenseCue(DefenseResult.PerfectDodged, BossAttackKind.Normal, 15f, 0f, 0f,
+            false, false, Vector2.Zero));
+        telemetry.RecordPostureBreak();
+        telemetry.Retry();
+        CombatReport report = telemetry.Snapshot();
+        if (report.HitCountByAttackName.GetValueOrDefault("跃退飞刃阵") != 1 || report.HitsTaken != 1 ||
+            report.DamageTaken != 15f || report.PerfectDodges != 1 || report.PostureBreaks != 1 || report.Retries != 1)
+            failures.Add("combat telemetry failed to capture authoritative defense, posture break or retry");
+
+        var pristine = report with
+        {
+            ElapsedCombatSeconds = 75d, HitsTaken = 0, DamageTaken = 0f, PerfectDodges = 0, PostureBreaks = 0
+        };
+        foreach (var (elapsed, expected) in new[] { (75d, "S"), (75.1d, "A"), (131.25d, "A"),
+                     (131.3d, "B"), (187.5d, "B"), (187.6d, "C") })
+        {
+            string actual = (pristine with { ElapsedCombatSeconds = elapsed }).Rating;
+            if (actual != expected)
+                failures.Add($"rating at {elapsed}s expected {expected}, got {actual}");
+        }
+        if ((pristine with { ElapsedCombatSeconds = 300d, Mode = CombatRunMode.FullTrial }).Rating != "S")
+            failures.Add("full trial must use its own time baseline");
+
+        if (node is VictoryScreen screen)
+            screen.Report = report;
         coreLoop.AddChild(node);
         try
         {
@@ -497,6 +527,9 @@ public static class HudFlowSmoke
             var env = victory.GetNodeOrNull<RuinEnvironmentLayer>("RuinEnvironment");
             if (env is null || env.Theme != RuinStageTheme.Victory)
                 failures.Add("VictoryScreen missing RuinEnvironmentLayer with RuinStageTheme.Victory");
+
+            if (victory.Report != report || victory.GetNodeOrNull<Control>("VictoryUILayer/VictoryCanvas") is null)
+                failures.Add("VictoryScreen must bind telemetry to its geometric menu canvas");
 
             var labels = victory.OptionLabels;
             if (labels.Count != 2 || labels[0] != "再战 Boss" || labels[1] != "返回标题")

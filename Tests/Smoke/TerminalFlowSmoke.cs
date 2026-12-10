@@ -214,12 +214,17 @@ public static class TerminalFlowSmoke
         var victory = await Next<VictoryScreen>(tree, tower);
         SetAction("time_slow", false);
         RequireCleanExit(tree, hazard, blade, "Tower victory exit");
+        Require(victory.Report is { Mode: CombatRunMode.FullTrial, Retries: >= 1, PostureBreaks: >= 1,
+            ElapsedCombatSeconds: > 0d }, "Victory must bind the accumulated full-trial report");
 
         session.SavePlayerHp(35f);
         SendKey(Key.R, true);
         tower = await Next<TowerThroneRoom>(tree, victory);
         SendKey(Key.R, false);
         CheckFreshAttempt(tree, tower, session);
+
+        Require(!session.Telemetry.HasCombat && session.Telemetry.Snapshot().Mode == CombatRunMode.BossChallenge,
+            "Victory rematch must start a fresh boss challenge report");
 
         // Exercise the displayed button separately from the keyboard shortcut.
         Require(tree.ChangeSceneToFile("res://Scenes/Victory.tscn") == Error.Ok, "Victory fixture must load");

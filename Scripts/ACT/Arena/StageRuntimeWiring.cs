@@ -70,6 +70,7 @@ public static class StageRuntimeWiring
 
         PauseMenuOverlay.Attach(stage, timeSlow);
         WireFeedback(player, timeSlow, hud);
+        WireCombatTelemetry(stage, player, roster);
         CombatAudioController.AttachRoster(stage, player, roster, timeSlow);
         return hud;
     }
@@ -140,6 +141,52 @@ public static class StageRuntimeWiring
         hud.TreeExiting += OnHudTreeExiting;
     }
 
+    private static bool IsFormalCombat(Node stage) =>
+        stage is FormalStage { HasEnemy: true } or TestArena or TowerThroneRoom;
+
+    private static CombatTelemetry? StageTelemetry(Node stage) =>
+        IsFormalCombat(stage) && stage.GetParent() == stage.GetTree().Root
+            ? stage.GetNodeOrNull<RunSession>("/root/RunSession")?.Telemetry : null;
+
+    private static void WireCombatTelemetry(Node stage, PlayerController player, StageEnemyRoster roster)
+    {
+        if (StageTelemetry(stage) is not { } telemetry)
+            return;
+
+        void RecordBossBreak(RosterEnemyPostureBreakCue cue)
+        {
+            if (cue.Cue.IsBroken)
+                telemetry.RecordPostureBreak();
+        }
+
+        void RecordShieldBreak(RosterEnemyShieldBrokenCue _) => telemetry.RecordPostureBreak();
+
+        void Detach()
+        {
+            player.DefenseResolved -= telemetry.RecordDefense;
+            roster.EnemyShieldBroken -= RecordShieldBreak;
+            roster.EnemyPostureBreakChanged -= RecordBossBreak;
+            telemetry.EndCombat();
+        }
+
+        player.DefenseResolved += telemetry.RecordDefense;
+        roster.EnemyShieldBroken += RecordShieldBreak;
+        roster.EnemyPostureBreakChanged += RecordBossBreak;
+        stage.TreeExiting += Detach;
+        if (stage is not TowerThroneRoom)
+            telemetry.BeginCombat();
+    }
+
+    public static void BeginCombatTelemetry(Node stage) => StageTelemetry(stage)?.BeginCombat();
+
+    public static void EndCombatTelemetry(Node stage) => StageTelemetry(stage)?.EndCombat();
+
+    public static void RecordStageRetry(Node stage)
+    {
+        StageTelemetry(stage)?.Retry();
+        stage.GetNodeOrNull<RunSession>("/root/RunSession")?.Clear();
+    }
+
     public static bool HandleResetIfRequested(Node stage, TimeSlowManager timeSlow)
     {
         ArgumentNullException.ThrowIfNull(stage);
@@ -149,7 +196,7 @@ public static class StageRuntimeWiring
 
         GD.Print("[Arena] reset requested");
         timeSlow.Reset();
-        stage.GetNodeOrNull<RunSession>("/root/RunSession")?.Clear();
+        RecordStageRetry(stage);
         stage.GetTree().ReloadCurrentScene();
         return true;
     }

@@ -249,7 +249,7 @@ public partial class TowerAdjudicatorBoss : EnemyController
             float startX = _shockwaveDirection > 0 ? firstCenter : lastCenter;
             float endX = _shockwaveDirection > 0 ? lastCenter : firstCenter;
             AddHazard(new TowerShockwave(), new Vector2(startX, ArenaGroundY))
-                .Launch(endX, GroundShockwave.Damage);
+                .Launch(endX, GroundShockwave);
             _sniperShotAt = NowMsec + 350;
         }
         else if (CurrentAttack == RingArray)
@@ -476,7 +476,7 @@ public partial class TowerAdjudicatorBoss : EnemyController
         for (int i = 0; i < centers.Length; i++)
         {
             AddHazard(new TowerJudgmentRing(), new Vector2(centers[i], ArenaGroundY))
-                .Arm(RingArray.HazardRadius, RingArray.Damage, (ulong)(1500 + i * 350), () => NowMsec);
+                .Arm(RingArray, (ulong)(1500 + i * 350), () => NowMsec);
         }
     }
 

@@ -48,6 +48,7 @@ public partial class EnemyProjectile : Node2D
     public float ReflectedSpeed { get; set; } = DefaultReflectedSpeed;
     public float MaxRange { get; set; } = DefaultMaxRange;
     public EnemyController? SourceEnemy { get; private set; }
+    private string _attackName = "远程弹丸";
     public bool IsConsumed { get; private set; }
     public EnemyProjectileVisual? Visual { get; private set; }
 
@@ -63,6 +64,7 @@ public partial class EnemyProjectile : Node2D
         Speed = Mathf.Max(1f, speed);
         Damage = Mathf.Max(0f, damage);
         SourceEnemy = sourceEnemy;
+        _attackName = sourceEnemy?.CurrentAttack.Name ?? "远程弹丸";
         Faction = ProjectileFaction.Enemy;
         IsConsumed = false;
         _distanceTraveled = 0f;
@@ -407,7 +409,7 @@ public partial class EnemyProjectile : Node2D
 
     private void HandlePlayerContact(PlayerController player)
     {
-        player.TryReceiveEnemyAttack(Damage, BossAttackKind.Normal, AttackDeliveryKind.Projectile, out AttackResolution resolution);
+        player.TryReceiveEnemyAttack(Damage, BossAttackKind.Normal, AttackDeliveryKind.Projectile, out AttackResolution resolution, _attackName);
 
         switch (resolution.Result)
         {

@@ -11,16 +11,16 @@ public partial class TowerShockwave : TowerGroundHazard
     private const float Speed = 720f;
 
     private float _endX;
-    private float _damage;
+    private BossAttackDefinition _attack;
     private bool _contactResolved;
 
     public Rect2 Footprint => new(-Width * 0.5f, -Height, Width, Height);
     public float TravelDirection => Mathf.Sign(_endX - GlobalPosition.X);
 
-    internal void Launch(float endX, float damage)
+    internal void Launch(float endX, BossAttackDefinition attack)
     {
         _endX = endX;
-        _damage = damage;
+        _attack = attack;
         AddChild(new TowerShockwaveVisual());
     }
 
@@ -39,7 +39,7 @@ public partial class TowerShockwave : TowerGroundHazard
             if (sweptBounds.Intersects(player.CombatBodyBounds))
             {
                 _contactResolved = true;
-                player.TryReceiveEnemyAttack(_damage, BossAttackKind.BreakGrab, out _);
+                player.TryReceiveEnemyAttack(_attack, out _);
             }
         }
 

@@ -101,6 +101,7 @@ public partial class TowerThroneRoom : Node2D
 
     private void WakeBoss()
     {
+        StageRuntimeWiring.BeginCombatTelemetry(this);
         SetGateState(_entrance, EntranceGateId, RuinGateState.Locked);
         _boss = new TowerAdjudicatorBoss
         {
@@ -123,6 +124,7 @@ public partial class TowerThroneRoom : Node2D
         if (!cue.Defeated)
             return;
 
+        StageRuntimeWiring.EndCombatTelemetry(this);
         SetGateState(_exit, ExitGateId, RuinGateState.Unlocked);
         _hud.IsObjectiveCleared = true;
         _hud.ArenaMessage = "王座出口已开启";

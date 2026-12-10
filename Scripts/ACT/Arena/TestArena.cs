@@ -116,6 +116,7 @@ public partial class TestArena : Node2D
         if (_bossArenaEntered && !_bossDefeatReported && rosterCleared)
         {
             _bossDefeatReported = true;
+            StageRuntimeWiring.EndCombatTelemetry(this);
             _environment.SetGateState(BossGateId, RuinGateState.Unlocked);
             _environment.SetGateState(VictoryGateId, RuinGateState.Unlocked);
             _hud.IsObjectiveCleared = true;

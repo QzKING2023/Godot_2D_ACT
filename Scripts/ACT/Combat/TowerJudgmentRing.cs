@@ -10,16 +10,16 @@ public partial class TowerJudgmentRing : TowerGroundHazard
     private Func<ulong> _readClock = () => CombatClock.WorldNowMsec;
     private ulong _detonatesAt;
     private ulong _fuseMsec;
-    private float _damage;
+    private BossAttackDefinition _attack;
 
     public float Radius { get; private set; }
     public float FuseRemaining => _fuseMsec == 0
         ? 0f : Mathf.Clamp(((long)_detonatesAt - (long)_readClock()) / (float)_fuseMsec, 0f, 1f);
 
-    internal void Arm(float radius, float damage, ulong fuseMsec, Func<ulong> readClock)
+    internal void Arm(BossAttackDefinition attack, ulong fuseMsec, Func<ulong> readClock)
     {
-        Radius = radius;
-        _damage = damage;
+        Radius = attack.HazardRadius;
+        _attack = attack;
         _readClock = readClock;
         _fuseMsec = fuseMsec;
         _detonatesAt = _readClock() + _fuseMsec;
@@ -38,6 +38,6 @@ public partial class TowerJudgmentRing : TowerGroundHazard
         Rect2 body = player.CombatBodyBounds;
         Vector2 closest = GlobalPosition.Clamp(body.Position, body.End);
         if (closest.DistanceSquaredTo(GlobalPosition) <= Radius * Radius)
-            player.TryReceiveEnemyAttack(_damage, BossAttackKind.DelayedArea, out _);
+            player.TryReceiveEnemyAttack(_attack, out _);
     }
 }

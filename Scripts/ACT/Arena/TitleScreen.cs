@@ -42,7 +42,7 @@ public partial class TitleScreen : Node2D
         if (OS.GetEnvironment("ACT_SMOKE") == "1" && GetParent() == GetTree().Root)
         {
             EnteredFromTitleInSmoke = true;
-            GetNodeOrNull<RunSession>("/root/RunSession")?.Clear();
+            GetNodeOrNull<RunSession>("/root/RunSession")?.StartRun(CombatRunMode.FullTrial);
             CallDeferred(MethodName.RedirectToSmokeArena);
             return;
         }
@@ -109,7 +109,7 @@ public partial class TitleScreen : Node2D
 
     private void StartGuardianDirect() => TransitionTo("res://Scenes/CoreLoop.tscn");
 
-    private void StartAdjudicatorDirect() => TransitionTo("res://Scenes/TowerThroneRoom.tscn");
+    private void StartAdjudicatorDirect() => TransitionTo("res://Scenes/TowerThroneRoom.tscn", CombatRunMode.BossChallenge);
 
     private void QuitGame()
     {
@@ -119,8 +119,9 @@ public partial class TitleScreen : Node2D
             GetTree().Quit(0);
     }
 
-    private void TransitionTo(string scenePath)
+    private void TransitionTo(string scenePath, CombatRunMode mode = CombatRunMode.FullTrial)
     {
+        GetNodeOrNull<RunSession>("/root/RunSession")?.StartRun(mode);
         if (_menuPanel is not null)
         {
             _menuPanel.TransitionTo(this, scenePath);

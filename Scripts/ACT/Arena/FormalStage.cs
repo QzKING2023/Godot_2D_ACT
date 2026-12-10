@@ -158,6 +158,8 @@ public partial class FormalStage : Node2D
 
         _hud.ArenaMessage = cue.ObjectiveMessage;
         _hud.IsObjectiveCleared = cue.IsCleared;
+        if (cue.IsCleared)
+            StageRuntimeWiring.EndCombatTelemetry(this);
     }
 
     private void CleanupStageRuntime(bool detachEnemies = true)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using ACTSpike.ACT.Arena;
 using ACTSpike.ACT.Combat;
 using ACTSpike.ACT.Core;
 using ACTSpike.ACT.Input;
@@ -179,7 +180,7 @@ public partial class PauseMenuOverlay : CanvasLayer
     private void RestartCurrentStage()
     {
         Close();
-        GetNodeOrNull<RunSession>("/root/RunSession")?.Clear();
+        StageRuntimeWiring.RecordStageRetry(GetParent());
         GetTree().ReloadCurrentScene();
     }
 
