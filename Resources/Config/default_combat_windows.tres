@@ -1,0 +1,49 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://Scripts/ACT/Config/CombatWindowConfig.cs" id="config"]
+
+[resource]
+script = ExtResource("config")
+PerfectGuardSeconds = 0.25
+AttackActiveSeconds = 0.18
+AttackRecoverySeconds = 0.10
+DodgeSeconds = 0.25
+PerfectDodgeSeconds = 0.15
+DodgeCooldownSeconds = 0.16
+SkillAimSlowDelaySeconds = 0.10
+ComboChainWindowSeconds = 0.48
+ComboFinisherDamageMultiplier = 2
+ComboFinisherPostureBonus = 8
+ComboFinisherActiveSeconds = 0.22
+ComboFinisherRecoverySeconds = 0.16
+SkillSeconds = 0.30
+SkillCooldownSeconds = 0.45
+SkillSpeed = 850
+HitstunSeconds = 0.30
+MercyInvulnerableSeconds = 0.28
+InputBufferSeconds = 0.10
+CoyoteTimeSeconds = 0.08
+BossSpawnSeconds = 0.25
+EnemyTelegraphSeconds = 0.70
+EnemyRecoverSeconds = 0.40
+EnemyAttackCooldown = 2.2
+EnemyInitialDelaySeconds = 1.5
+VictoryDelaySeconds = 0.40
+EnemyAttackRange = 170
+BlockChipRatio = 0.25
+GuardDamagePerBlockedHit = 25
+NormalAttackDamage = 15
+NormalAttackTelegraphSeconds = 0.70
+NormalAttackActiveSeconds = 0.18
+NormalAttackRecoverySeconds = 0.40
+NormalAttackRange = 195
+BreakGrabDamage = 30
+BreakGrabTelegraphSeconds = 0.95
+BreakGrabActiveSeconds = 0.22
+BreakGrabRecoverySeconds = 0.65
+BreakGrabRange = 215
+DelayedAreaDamage = 22
+DelayedAreaTelegraphSeconds = 2.00
+DelayedAreaActiveSeconds = 0.28
+DelayedAreaRecoverySeconds = 0.75
+DelayedAreaRadius = 150

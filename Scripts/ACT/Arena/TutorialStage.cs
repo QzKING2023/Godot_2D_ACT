@@ -66,10 +66,10 @@ public partial class TutorialStage : Node2D
         _environment.AddFacetedStaticBody(this, new Rect2(0f, 0f, 40f, 720f), drawLitTopEdge: false);
         _environment.AddFacetedStaticBody(this, new Rect2(1240f, 0f, 40f, 720f), drawLitTopEdge: false);
 
-        _timeSlow = new TimeSlowManager { Name = "TimeSlowManager", Config = new TimeSlowConfig() };
+        _timeSlow = new TimeSlowManager { Name = "TimeSlowManager", Config = CombatConfigLoader.LoadTimeSlow() };
         AddChild(_timeSlow);
         float playerSpawnX = Kind == TutorialKind.DelayedArea ? 520f : 260f;
-        _player = new PlayerController { Name = "Player", Position = new Vector2(playerSpawnX, FloorY - 23f), Windows = new CombatWindowConfig(), TimeSlow = _timeSlow.Config };
+        _player = new PlayerController { Name = "Player", Position = new Vector2(playerSpawnX, FloorY - 23f), Windows = CombatConfigLoader.LoadWindows(), TimeSlow = _timeSlow.Config };
         AddChild(_player);
 
         _lastState = _player.State;

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using ACTSpike.ACT.Combat;
+using ACTSpike.ACT.Config;
 using ACTSpike.ACT.Enemy;
 using ACTSpike.ACT.Player;
 using Godot;
@@ -46,6 +47,8 @@ public partial class LockGateEncounterController : Node
     public const float TowerApproachInterWaveDelaySeconds = 0.50f;
 
     [Export] public float InterWaveDelaySeconds { get; set; } = DefaultInterWaveDelaySeconds;
+
+    public EncounterWavesConfig? WaveConfig { get; init; }
 
     private readonly List<EnemyController> _activeWaveEnemies = new();
     private IReadOnlyList<EncounterWaveSpec> _waves = Array.Empty<EncounterWaveSpec>();
@@ -181,7 +184,9 @@ public partial class LockGateEncounterController : Node
         _player = player;
         _roster = roster;
         _preset = preset;
-        _waves = preset == EncounterPreset.TowerApproach ? CreateTowerApproachWaves() : CreateDefaultWaves();
+        _waves = WaveConfig?.BuildWaves(preset) is { Length: > 0 } authoredWaves
+            ? authoredWaves
+            : preset == EncounterPreset.TowerApproach ? CreateTowerApproachWaves() : CreateDefaultWaves();
         _initialized = true;
         _currentWaveIndex = -1;
         IsWaitingForNextWave = false;

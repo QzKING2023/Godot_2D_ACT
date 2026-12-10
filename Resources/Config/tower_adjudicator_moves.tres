@@ -1,0 +1,125 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://Scripts/ACT/Config/BossMoveSetConfig.cs" id="moves"]
+[ext_resource type="Script" path="res://Scripts/ACT/Config/BossPostureConfig.cs" id="posture"]
+[ext_resource type="Script" path="res://Scripts/ACT/Config/BossMoveConfig.cs" id="move"]
+
+[sub_resource type="Resource" id="Posture"]
+script = ExtResource("posture")
+MaxPosture = 100
+RechargeDelaySeconds = 4
+RechargePerSecond = 12
+BreakDurationSeconds = 2.2
+FrontalSlashLoss = 6
+DirectionalSkillLoss = 16
+PerfectBlockLoss = 30
+CleavePerfectBlockLoss = 45
+ReflectedProjectileLoss = 28
+
+[sub_resource type="Resource" id="FirstSlash"]
+script = ExtResource("move")
+Damage = 15
+TelegraphSeconds = 0.56
+ActiveSeconds = 0.20
+RecoverySeconds = 0
+Range = 160
+HazardRadius = 0
+GuardDamageMultiplier = 1
+
+[sub_resource type="Resource" id="SecondSlash"]
+script = ExtResource("move")
+Damage = 15
+TelegraphSeconds = 0.44
+ActiveSeconds = 0.20
+RecoverySeconds = 0
+Range = 160
+HazardRadius = 0
+GuardDamageMultiplier = 1
+
+[sub_resource type="Resource" id="CrimsonThrust"]
+script = ExtResource("move")
+Damage = 30
+TelegraphSeconds = 0.72
+ActiveSeconds = 0.20
+RecoverySeconds = 0.64
+Range = 205
+HazardRadius = 0
+GuardDamageMultiplier = 1
+
+[sub_resource type="Resource" id="ChargedCleave"]
+script = ExtResource("move")
+Damage = 24
+TelegraphSeconds = 0.88
+ActiveSeconds = 0.20
+RecoverySeconds = 0.55
+Range = 195
+HazardRadius = 0
+GuardDamageMultiplier = 1.8
+
+[sub_resource type="Resource" id="BladeVolley"]
+script = ExtResource("move")
+Damage = 15
+TelegraphSeconds = 0.50
+ActiveSeconds = 0.42
+RecoverySeconds = 0.45
+Range = 0
+HazardRadius = 0
+GuardDamageMultiplier = 1
+
+[sub_resource type="Resource" id="BladeCounter"]
+script = ExtResource("move")
+Damage = 16
+TelegraphSeconds = 0.45
+ActiveSeconds = 0.18
+RecoverySeconds = 0.48
+Range = 170
+HazardRadius = 0
+GuardDamageMultiplier = 1
+
+[sub_resource type="Resource" id="CrimsonCounter"]
+script = ExtResource("move")
+Damage = 26
+TelegraphSeconds = 0.58
+ActiveSeconds = 0.20
+RecoverySeconds = 0.48
+Range = 205
+HazardRadius = 0
+GuardDamageMultiplier = 1
+
+[sub_resource type="Resource" id="GroundShockwave"]
+script = ExtResource("move")
+Damage = 24
+TelegraphSeconds = 0.76
+ActiveSeconds = 0.47
+RecoverySeconds = 0.40
+Range = 0
+HazardRadius = 0
+GuardDamageMultiplier = 1
+
+[sub_resource type="Resource" id="RingArray"]
+script = ExtResource("move")
+Damage = 26
+TelegraphSeconds = 0.54
+ActiveSeconds = 0.18
+RecoverySeconds = 0
+Range = 0
+HazardRadius = 135
+GuardDamageMultiplier = 1
+
+[resource]
+script = ExtResource("moves")
+Posture = SubResource("Posture")
+FirstSlash = SubResource("FirstSlash")
+SecondSlash = SubResource("SecondSlash")
+CrimsonThrust = SubResource("CrimsonThrust")
+ChargedCleave = SubResource("ChargedCleave")
+BladeVolley = SubResource("BladeVolley")
+BladeCounter = SubResource("BladeCounter")
+CrimsonCounter = SubResource("CrimsonCounter")
+GroundShockwave = SubResource("GroundShockwave")
+RingArray = SubResource("RingArray")
+AntiTurtleBlockSeconds = 1.1
+PhaseTwoRecoveryMultiplier = 0.8
+PhaseTwoVolleyActiveSeconds = 0.62
+PhaseTwoThresholdHp = 25.0
+BossHp = 50.0

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using ACTSpike.ACT.Combat;
+using ACTSpike.ACT.Config;
 using ACTSpike.ACT.Visual;
 using Godot;
 
@@ -9,34 +10,48 @@ namespace ACTSpike.ACT.Enemy;
 /// <summary>Real-time sword duel controller for the Tower Adjudicator.</summary>
 public partial class TowerAdjudicatorBoss : EnemyController
 {
-    private static readonly BossAttackDefinition FirstSlash =
+    private static readonly BossAttackDefinition DefaultFirstSlash =
         new(BossAttackKind.Normal, "瞬步疾风三连 · 突进金斩", "BLOCK or DODGE",
             15f, 0.56f, 0.20f, 0f, 160f, 0f, StaggersOnPerfectBlock: false);
-    private static readonly BossAttackDefinition SecondSlash =
+    private static readonly BossAttackDefinition DefaultSecondSlash =
         new(BossAttackKind.Normal, "瞬步疾风三连 · 反手金斩", "BLOCK or DODGE",
             15f, 0.44f, 0.20f, 0f, 160f, 0f, StaggersOnPerfectBlock: false);
-    private static readonly BossAttackDefinition CrimsonThrust =
+    private static readonly BossAttackDefinition DefaultCrimsonThrust =
         new(BossAttackKind.BreakGrab, "瞬步疾风三连 · 绯红贯刺", "DODGE or K",
             30f, 0.72f, 0.20f, 0.64f, 205f, 0f);
 
-    private static readonly BossAttackDefinition ChargedCleave =
+    private static readonly BossAttackDefinition DefaultChargedCleave =
         new(BossAttackKind.Normal, "蓄力断空重劈", "LATE BLOCK or DODGE",
             24f, 0.88f, 0.20f, 0.55f, 195f, 0f, GuardDamageMultiplier: 1.8f);
-    private static readonly BossAttackDefinition BladeVolley =
+    private static readonly BossAttackDefinition DefaultBladeVolley =
         new(BossAttackKind.Normal, "跃退飞刃阵", "BLOCK or DODGE",
             15f, 0.50f, 0.42f, 0.45f, 0f, 0f);
-    private static readonly BossAttackDefinition BladeCounter =
+    private static readonly BossAttackDefinition DefaultBladeCounter =
         new(BossAttackKind.Normal, "架刃当身 · 反斩", "BLOCK or DODGE",
             16f, 0.45f, 0.18f, 0.48f, 170f, 0f);
-    private static readonly BossAttackDefinition CrimsonCounter =
+    private static readonly BossAttackDefinition DefaultCrimsonCounter =
         new(BossAttackKind.BreakGrab, "架刃当身 · 绯红突刺", "DODGE or K",
             26f, 0.58f, 0.20f, 0.48f, 205f, 0f);
-    private static readonly BossAttackDefinition GroundShockwave =
+    private static readonly BossAttackDefinition DefaultGroundShockwave =
         new(BossAttackKind.BreakGrab, "裂地震波", "JUMP or DODGE",
             24f, 0.76f, 0.47f, 0.40f, 0f, 0f);
-    private static readonly BossAttackDefinition RingArray =
+    private static readonly BossAttackDefinition DefaultRingArray =
         new(BossAttackKind.DelayedArea, "裁决环阵", "MOVE or DODGE",
             26f, 0.54f, 0.18f, 0f, 0f, 135f);
+
+    [Export] public BossMoveSetConfig MoveSet { get; set; } = new();
+
+    protected override BossPostureConfig? PostureTuning => MoveSet.Posture;
+
+    private BossAttackDefinition FirstSlash => MoveSet.FirstSlash?.Apply(DefaultFirstSlash) ?? DefaultFirstSlash;
+    private BossAttackDefinition SecondSlash => MoveSet.SecondSlash?.Apply(DefaultSecondSlash) ?? DefaultSecondSlash;
+    private BossAttackDefinition CrimsonThrust => MoveSet.CrimsonThrust?.Apply(DefaultCrimsonThrust) ?? DefaultCrimsonThrust;
+    private BossAttackDefinition ChargedCleave => MoveSet.ChargedCleave?.Apply(DefaultChargedCleave) ?? DefaultChargedCleave;
+    private BossAttackDefinition BladeVolley => MoveSet.BladeVolley?.Apply(DefaultBladeVolley) ?? DefaultBladeVolley;
+    private BossAttackDefinition BladeCounter => MoveSet.BladeCounter?.Apply(DefaultBladeCounter) ?? DefaultBladeCounter;
+    private BossAttackDefinition CrimsonCounter => MoveSet.CrimsonCounter?.Apply(DefaultCrimsonCounter) ?? DefaultCrimsonCounter;
+    private BossAttackDefinition GroundShockwave => MoveSet.GroundShockwave?.Apply(DefaultGroundShockwave) ?? DefaultGroundShockwave;
+    private BossAttackDefinition RingArray => MoveSet.RingArray?.Apply(DefaultRingArray) ?? DefaultRingArray;
 
     private const float ComboStartRange = 270f;
     private const float HeavyStartRange = 175f;
@@ -114,8 +129,8 @@ public partial class TowerAdjudicatorBoss : EnemyController
             return attack;
         return attack with
         {
-            RecoverySeconds = attack.RecoverySeconds * 0.8f,
-            ActiveSeconds = attack == BladeVolley ? 0.62f : attack.ActiveSeconds
+            RecoverySeconds = attack.RecoverySeconds * MoveSet.PhaseTwoRecoveryMultiplier,
+            ActiveSeconds = attack == BladeVolley ? MoveSet.PhaseTwoVolleyActiveSeconds : attack.ActiveSeconds
         };
     }
 
@@ -132,7 +147,7 @@ public partial class TowerAdjudicatorBoss : EnemyController
 
         bool openerComplete = Phase == 1 ? _phaseOneCloseOpenerComplete : _phaseTwoOpenerComplete;
         if (CanStartAttack && openerComplete && IsInAttackRange(HeavyStartRange) &&
-            player.ContinuousBlockSeconds > 1.1f)
+            player.ContinuousBlockSeconds > MoveSet.AntiTurtleBlockSeconds)
         {
             Velocity = Velocity with { X = 0f };
             BeginDuelAttack(CrimsonCounter);
@@ -365,7 +380,7 @@ public partial class TowerAdjudicatorBoss : EnemyController
 
         if (IsAttack(ChargedCleave))
         {
-            ApplyPerfectBlockPosture(45f);
+            ApplyPerfectBlockPosture(MoveSet.Posture.CleavePerfectBlockLoss);
             EnterHitstun("charged cleave parried", 0.90f);
         }
         else if (!CurrentAttack.StaggersOnPerfectBlock)
@@ -430,7 +445,7 @@ public partial class TowerAdjudicatorBoss : EnemyController
     {
         if (defeated)
             ClearOwnedHazards();
-        else if (Phase == 1 && Hp <= 25f)
+        else if (Phase == 1 && Hp <= MoveSet.PhaseTwoThresholdHp)
             BeginOverload();
     }
 

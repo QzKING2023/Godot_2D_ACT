@@ -65,6 +65,7 @@ public static class FullChainSmoke
             CheckAllScenesInstantiateAndTeardown(host, failures);
             CheckStageTeardownResetsTimeScale(host, failures);
             CheckProceduralAudioBuffersNonEmpty(failures);
+            CheckAuthoredConfig(host, failures);
         }
         finally
         {
@@ -79,6 +80,36 @@ public static class FullChainSmoke
 
         foreach (string reason in failures)
             fail($"full-chain: {reason}");
+    }
+
+    private static void CheckAuthoredConfig(Node host, List<string> failures)
+    {
+        var authoredWindows = GD.Load<CombatWindowConfig>("res://Resources/Config/default_combat_windows.tres");
+        var authoredTime = GD.Load<TimeSlowConfig>("res://Resources/Config/default_time_slow.tres");
+        var windows = CombatConfigLoader.LoadWindows();
+        var time = CombatConfigLoader.LoadTimeSlow();
+        var livePlayer = host.GetNode<PlayerController>("Player");
+        if (authoredWindows is null || authoredTime is null ||
+            windows == authoredWindows || time == authoredTime ||
+            windows.PerfectDodgeSeconds != livePlayer.Windows.PerfectDodgeSeconds ||
+            time.SkillResourceCost != livePlayer.TimeSlow.SkillResourceCost)
+            failures.Add("arena must load independent copies of authored combat windows and time slow");
+
+        var firstMoves = CombatConfigLoader.LoadTowerMoves();
+        var secondMoves = CombatConfigLoader.LoadTowerMoves();
+        if (firstMoves.Posture == secondMoves.Posture ||
+            firstMoves.GroundShockwave is not { Damage: 24f, TelegraphSeconds: 0.76f } shockwave ||
+            shockwave == secondMoves.GroundShockwave ||
+            firstMoves.ChargedCleave is not { GuardDamageMultiplier: 1.8f })
+            failures.Add("tower move asset must load independent nested tuning");
+
+        var firstWaves = CombatConfigLoader.LoadEncounterWaves();
+        var secondWaves = CombatConfigLoader.LoadEncounterWaves();
+        if (firstWaves.StandardWaves.Count != 3 || firstWaves.TowerApproachWaves.Count != 4 ||
+            firstWaves.StandardWaves[0].Spawns.Count != 2 ||
+            firstWaves.StandardWaves[0].Spawns[0] == secondWaves.StandardWaves[0].Spawns[0] ||
+            firstWaves.TowerApproachWaves[3].Spawns.Count != 5)
+            failures.Add("encounter asset must load both wave sequences and independent spawn entries");
     }
 
     /// <summary>Verifies no Engine.TimeScale or pause-state leak remains before reporting ALL PASS or exiting.</summary>

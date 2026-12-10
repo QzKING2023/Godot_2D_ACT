@@ -1,0 +1,13 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://Scripts/ACT/Config/TimeSlowConfig.cs" id="config"]
+
+[resource]
+script = ExtResource("config")
+TimeScale = 0.35
+MaxResource = 100
+DrainPerSecond = 30
+RegenPerSecond = 12
+MinResourceToActivate = 10
+SkillResourceCost = 15
+PerfectDodgeRefund = 20

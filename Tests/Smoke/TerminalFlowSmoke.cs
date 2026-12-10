@@ -193,6 +193,31 @@ public static class TerminalFlowSmoke
             boss.TakeHit(new EnemyHitContext(1f, rear, new Vector2(boss.Facing, 0f),
                 IsDirectionalSkill: true, CrossedTargetCenterline: true));
         Require(boss.IsPostureBroken, "Tower R reset must start during a live posture break");
+        await WaitUntil(tree, () => player.State != PlayerState.Dodge, "resume input dodge to finish");
+        int posturePunishes = 0;
+        player.PosturePunished += cue =>
+        {
+            Require(cue.Damage == 4f, "a live skill must deal double damage in the break window");
+            posturePunishes++;
+        };
+        for (int i = 0; i < 2; i++)
+        {
+            await WaitUntil(tree, () => player.IsSkillReady, "posture punish skill ready");
+            player.Position = new Vector2(boss.GlobalPosition.X - 130f, FormalStage.FloorY - 23f);
+            float hpBefore = boss.Hp;
+            SetAction("move_right", true);
+            SetAction("skill", true);
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            SetAction("skill", false);
+            await WaitUntil(tree, () => boss.Hp < hpBefore, "live skill during posture break");
+            SetAction("move_right", false);
+            Require(boss.Hp == hpBefore - 4f && posturePunishes == 1,
+                "only the first live punish may emit the posture punish cue");
+            if (i == 0)
+                Require(timeSlow.IsCinematicSlowActive, "the first live punish must activate cinematic slow");
+        }
+        GD.Print("[Smoke] PASS live posture punish (double damage, one cue and cinematic slow per break)");
         player.RestoreHp(35f);
         session.SavePlayerHp(player.Hp);
         timeSlow.AddResource(-50f);

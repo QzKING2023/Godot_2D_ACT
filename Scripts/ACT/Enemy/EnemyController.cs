@@ -74,10 +74,10 @@ public readonly record struct BossAttackDefinition(
 /// </summary>
 public partial class EnemyController : CharacterBody2D
 {
-    private const float FullPosture = 100f;
-    private const ulong PostureRechargeDelayMsec = 4000;
-    private const float PostureRechargePerMsec = 12f / 1000f;
-    private const ulong PostureBreakDurationMsec = 2200;
+    protected virtual BossPostureConfig? PostureTuning => null;
+    private ulong PostureRechargeDelayMsec => (ulong)((PostureTuning?.RechargeDelaySeconds ?? 4f) * 1000f);
+    private float PostureRechargePerMsec => (PostureTuning?.RechargePerSecond ?? 12f) / 1000f;
+    private ulong PostureBreakDurationMsec => (ulong)((PostureTuning?.BreakDurationSeconds ?? 2.2f) * 1000f);
 
     [Export] public float MaxHp { get; set; } = 6f;
     [Export] public float ChaseSpeed { get; set; } = 90f;
@@ -96,7 +96,7 @@ public partial class EnemyController : CharacterBody2D
     public bool IsDefeated => State is EnemyState.Dead or EnemyState.Victory;
     public bool IsShieldBroken => State == EnemyState.ShieldBroken;
     public virtual bool HasPosture => false;
-    public float MaxPosture => HasPosture ? FullPosture : 0f;
+    public float MaxPosture => HasPosture ? PostureTuning?.MaxPosture ?? 100f : 0f;
     public float Posture { get; private set; }
     public float PostureRatio => HasPosture ? Posture / MaxPosture : 0f;
     private bool _posturePunishUsed;
@@ -556,11 +556,11 @@ public partial class EnemyController : CharacterBody2D
         {
             _postureRechargeFrom = PostureNowMsec + PostureRechargeDelayMsec;
             if (hit.IsReflectedProjectile)
-                ReducePosture(28f, EnemyPostureSource.ReflectedProjectile);
+                ReducePosture(PostureTuning?.ReflectedProjectileLoss ?? 28f, EnemyPostureSource.ReflectedProjectile);
             else if (hit.IsDirectionalSkill)
-                ReducePosture(16f, EnemyPostureSource.DirectionalSkill);
+                ReducePosture(PostureTuning?.DirectionalSkillLoss ?? 16f, EnemyPostureSource.DirectionalSkill);
             else if (hit.IsFrontalStrike(GlobalPosition, Facing))
-                ReducePosture(6f + hit.SlashPostureBonus, EnemyPostureSource.FrontalSlash);
+                ReducePosture((PostureTuning?.FrontalSlashLoss ?? 6f) + hit.SlashPostureBonus, EnemyPostureSource.FrontalSlash);
         }
 
         if (!IsShieldBroken && !IsPostureBroken && ShouldEnterHitstunOnDamage())
@@ -613,8 +613,8 @@ public partial class EnemyController : CharacterBody2D
 
     protected virtual void OnReset() { }
 
-    protected void ApplyPerfectBlockPosture(float amount = 30f)
-        => ReducePosture(amount, EnemyPostureSource.PerfectBlock);
+    protected void ApplyPerfectBlockPosture(float? amount = null)
+        => ReducePosture(amount ?? PostureTuning?.PerfectBlockLoss ?? 30f, EnemyPostureSource.PerfectBlock);
 
     protected void ReforgePosture()
     {

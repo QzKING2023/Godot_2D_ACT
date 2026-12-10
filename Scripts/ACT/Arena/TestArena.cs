@@ -25,8 +25,8 @@ public partial class TestArena : Node2D
     private static readonly Vector2 PlayerSpawn = new(120f, FloorTopY - 23f);
     private static readonly Vector2 EnemySpawn = new(860f, FloorTopY - 50f);
 
-    private CombatWindowConfig _windows = new();
-    private TimeSlowConfig _timeSlowConfig = new();
+    private CombatWindowConfig _windows = null!;
+    private TimeSlowConfig _timeSlowConfig = null!;
     private TimeSlowManager _timeSlow = null!;
     private StageEnemyRoster _roster = null!;
     private PlayerController _player = null!;
@@ -40,8 +40,8 @@ public partial class TestArena : Node2D
 
     public override void _Ready()
     {
-        _windows = new CombatWindowConfig();
-        _timeSlowConfig = new TimeSlowConfig();
+        _windows = CombatConfigLoader.LoadWindows();
+        _timeSlowConfig = CombatConfigLoader.LoadTimeSlow();
 
         BuildRoomGeometry();
 

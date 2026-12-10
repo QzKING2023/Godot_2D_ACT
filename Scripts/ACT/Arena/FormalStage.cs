@@ -68,10 +68,10 @@ public partial class FormalStage : Node2D
         _environment.AddGate(ExitGateId, new Vector2(ActiveExitGateX, FloorY),
             HasEnemy ? RuinGateState.Locked : RuinGateState.Unlocked);
 
-        _timeSlow = new TimeSlowManager { Name = "TimeSlowManager", Config = new TimeSlowConfig() };
+        _timeSlow = new TimeSlowManager { Name = "TimeSlowManager", Config = CombatConfigLoader.LoadTimeSlow() };
         AddChild(_timeSlow);
         Vector2 playerSpawn = HasEnemy ? new Vector2(110f, FloorY - 23f) : new Vector2(260f, FloorY - 23f);
-        _player = new PlayerController { Name = "Player", Position = playerSpawn, Windows = new CombatWindowConfig(), TimeSlow = _timeSlow.Config };
+        _player = new PlayerController { Name = "Player", Position = playerSpawn, Windows = CombatConfigLoader.LoadWindows(), TimeSlow = _timeSlow.Config };
         AddChild(_player);
         if (GetNodeOrNull<RunSession>("/root/RunSession") is { HasPlayerState: true } session)
             _player.RestoreHp(session.PlayerHp);
@@ -93,12 +93,16 @@ public partial class FormalStage : Node2D
 
         if (HasEnemy)
         {
-            _encounter = new LockGateEncounterController { Name = "LockGateEncounter" };
+            EncounterWavesConfig waves = CombatConfigLoader.LoadEncounterWaves();
+            _encounter = new LockGateEncounterController
+            {
+                Name = "LockGateEncounter",
+                WaveConfig = waves,
+                InterWaveDelaySeconds = isTowerApproach ? waves.TowerApproachDelaySeconds : waves.StandardDelaySeconds
+            };
             AddChild(_encounter);
             AddChild(new SpawnBeaconLayer { Encounter = _encounter });
             _encounter.WaveChanged += OnEncounterWaveChanged;
-            if (isTowerApproach)
-                _encounter.InterWaveDelaySeconds = LockGateEncounterController.TowerApproachInterWaveDelaySeconds;
             _encounter.Initialize(this, _player, _roster, EncounterPreset);
         }
     }

@@ -1,0 +1,184 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://Scripts/ACT/Config/EncounterWavesConfig.cs" id="config"]
+[ext_resource type="Script" path="res://Scripts/ACT/Config/EncounterWaveConfig.cs" id="wave"]
+[ext_resource type="Script" path="res://Scripts/ACT/Config/EncounterSpawnConfig.cs" id="spawn"]
+
+[sub_resource type="Resource" id="Standard1_MeleeScout_W1_A"]
+script = ExtResource("spawn")
+Archetype = 0
+Position = Vector2(560, 528)
+NodeName = "MeleeScout_W1_A"
+
+[sub_resource type="Resource" id="Standard1_MeleeScout_W1_B"]
+script = ExtResource("spawn")
+Archetype = 0
+Position = Vector2(780, 528)
+NodeName = "MeleeScout_W1_B"
+
+[sub_resource type="Resource" id="Standard1"]
+script = ExtResource("wave")
+Spawns = Array[ExtResource("spawn")]([SubResource("Standard1_MeleeScout_W1_A"), SubResource("Standard1_MeleeScout_W1_B")])
+
+[sub_resource type="Resource" id="Standard2_MeleeScout_W2_A"]
+script = ExtResource("spawn")
+Archetype = 0
+Position = Vector2(620, 528)
+NodeName = "MeleeScout_W2_A"
+
+[sub_resource type="Resource" id="Standard2_RangedArcher_W2_R"]
+script = ExtResource("spawn")
+Archetype = 1
+Position = Vector2(980, 422)
+NodeName = "RangedArcher_W2_R"
+
+[sub_resource type="Resource" id="Standard2"]
+script = ExtResource("wave")
+Spawns = Array[ExtResource("spawn")]([SubResource("Standard2_MeleeScout_W2_A"), SubResource("Standard2_RangedArcher_W2_R")])
+
+[sub_resource type="Resource" id="Standard3_MeleeScout_W3_A"]
+script = ExtResource("spawn")
+Archetype = 0
+Position = Vector2(500, 528)
+NodeName = "MeleeScout_W3_A"
+
+[sub_resource type="Resource" id="Standard3_HeavyShield_W3_B"]
+script = ExtResource("spawn")
+Archetype = 2
+Position = Vector2(740, 510)
+NodeName = "HeavyShield_W3_B"
+
+[sub_resource type="Resource" id="Standard3_RangedArcher_W3_L"]
+script = ExtResource("spawn")
+Archetype = 1
+Position = Vector2(300, 422)
+NodeName = "RangedArcher_W3_L"
+
+[sub_resource type="Resource" id="Standard3_RangedArcher_W3_R"]
+script = ExtResource("spawn")
+Archetype = 1
+Position = Vector2(980, 422)
+NodeName = "RangedArcher_W3_R"
+
+[sub_resource type="Resource" id="Standard3"]
+script = ExtResource("wave")
+Spawns = Array[ExtResource("spawn")]([SubResource("Standard3_MeleeScout_W3_A"), SubResource("Standard3_HeavyShield_W3_B"), SubResource("Standard3_RangedArcher_W3_L"), SubResource("Standard3_RangedArcher_W3_R")])
+
+[sub_resource type="Resource" id="Approach1_MeleeScout_W1_A"]
+script = ExtResource("spawn")
+Archetype = 0
+Position = Vector2(520, 528)
+NodeName = "MeleeScout_W1_A"
+
+[sub_resource type="Resource" id="Approach1_HeavyShield_W1_B"]
+script = ExtResource("spawn")
+Archetype = 2
+Position = Vector2(760, 510)
+NodeName = "HeavyShield_W1_B"
+
+[sub_resource type="Resource" id="Approach1_RangedArcher_W1_C"]
+script = ExtResource("spawn")
+Archetype = 1
+Position = Vector2(980, 422)
+NodeName = "RangedArcher_W1_C"
+
+[sub_resource type="Resource" id="Approach1"]
+script = ExtResource("wave")
+Spawns = Array[ExtResource("spawn")]([SubResource("Approach1_MeleeScout_W1_A"), SubResource("Approach1_HeavyShield_W1_B"), SubResource("Approach1_RangedArcher_W1_C")])
+
+[sub_resource type="Resource" id="Approach2_MeleeScout_W2_A"]
+script = ExtResource("spawn")
+Archetype = 0
+Position = Vector2(460, 528)
+NodeName = "MeleeScout_W2_A"
+
+[sub_resource type="Resource" id="Approach2_MeleeScout_W2_B"]
+script = ExtResource("spawn")
+Archetype = 0
+Position = Vector2(820, 528)
+NodeName = "MeleeScout_W2_B"
+
+[sub_resource type="Resource" id="Approach2_RangedArcher_W2_C"]
+script = ExtResource("spawn")
+Archetype = 1
+Position = Vector2(300, 422)
+NodeName = "RangedArcher_W2_C"
+
+[sub_resource type="Resource" id="Approach2_RangedArcher_W2_D"]
+script = ExtResource("spawn")
+Archetype = 1
+Position = Vector2(980, 422)
+NodeName = "RangedArcher_W2_D"
+
+[sub_resource type="Resource" id="Approach2"]
+script = ExtResource("wave")
+Spawns = Array[ExtResource("spawn")]([SubResource("Approach2_MeleeScout_W2_A"), SubResource("Approach2_MeleeScout_W2_B"), SubResource("Approach2_RangedArcher_W2_C"), SubResource("Approach2_RangedArcher_W2_D")])
+
+[sub_resource type="Resource" id="Approach3_HeavyShield_W3_A"]
+script = ExtResource("spawn")
+Archetype = 2
+Position = Vector2(480, 510)
+NodeName = "HeavyShield_W3_A"
+
+[sub_resource type="Resource" id="Approach3_HeavyShield_W3_B"]
+script = ExtResource("spawn")
+Archetype = 2
+Position = Vector2(800, 510)
+NodeName = "HeavyShield_W3_B"
+
+[sub_resource type="Resource" id="Approach3_RangedArcher_W3_C"]
+script = ExtResource("spawn")
+Archetype = 1
+Position = Vector2(300, 422)
+NodeName = "RangedArcher_W3_C"
+
+[sub_resource type="Resource" id="Approach3_RangedArcher_W3_D"]
+script = ExtResource("spawn")
+Archetype = 1
+Position = Vector2(980, 422)
+NodeName = "RangedArcher_W3_D"
+
+[sub_resource type="Resource" id="Approach3"]
+script = ExtResource("wave")
+Spawns = Array[ExtResource("spawn")]([SubResource("Approach3_HeavyShield_W3_A"), SubResource("Approach3_HeavyShield_W3_B"), SubResource("Approach3_RangedArcher_W3_C"), SubResource("Approach3_RangedArcher_W3_D")])
+
+[sub_resource type="Resource" id="Approach4_HeavyShield_W4_A"]
+script = ExtResource("spawn")
+Archetype = 2
+Position = Vector2(450, 510)
+NodeName = "HeavyShield_W4_A"
+
+[sub_resource type="Resource" id="Approach4_MeleeScout_W4_B"]
+script = ExtResource("spawn")
+Archetype = 0
+Position = Vector2(640, 528)
+NodeName = "MeleeScout_W4_B"
+
+[sub_resource type="Resource" id="Approach4_HeavyShield_W4_C"]
+script = ExtResource("spawn")
+Archetype = 2
+Position = Vector2(830, 510)
+NodeName = "HeavyShield_W4_C"
+
+[sub_resource type="Resource" id="Approach4_RangedArcher_W4_D"]
+script = ExtResource("spawn")
+Archetype = 1
+Position = Vector2(300, 422)
+NodeName = "RangedArcher_W4_D"
+
+[sub_resource type="Resource" id="Approach4_RangedArcher_W4_E"]
+script = ExtResource("spawn")
+Archetype = 1
+Position = Vector2(980, 422)
+NodeName = "RangedArcher_W4_E"
+
+[sub_resource type="Resource" id="Approach4"]
+script = ExtResource("wave")
+Spawns = Array[ExtResource("spawn")]([SubResource("Approach4_HeavyShield_W4_A"), SubResource("Approach4_MeleeScout_W4_B"), SubResource("Approach4_HeavyShield_W4_C"), SubResource("Approach4_RangedArcher_W4_D"), SubResource("Approach4_RangedArcher_W4_E")])
+
+[resource]
+script = ExtResource("config")
+StandardDelaySeconds = 0.65
+TowerApproachDelaySeconds = 0.5
+StandardWaves = Array[ExtResource("wave")]([SubResource("Standard1"), SubResource("Standard2"), SubResource("Standard3")])
+TowerApproachWaves = Array[ExtResource("wave")]([SubResource("Approach1"), SubResource("Approach2"), SubResource("Approach3"), SubResource("Approach4")])

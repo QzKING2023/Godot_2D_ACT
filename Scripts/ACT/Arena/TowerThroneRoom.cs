@@ -23,7 +23,7 @@ public partial class TowerThroneRoom : Node2D
     private const string EntranceGateId = "Entrance";
     private const string ExitGateId = "Exit";
 
-    private readonly CombatWindowConfig _windows = new();
+    private CombatWindowConfig _windows = null!;
     private PlayerController _player = null!;
     private TimeSlowManager _timeSlow = null!;
     private StageEnemyRoster _roster = null!;
@@ -47,7 +47,8 @@ public partial class TowerThroneRoom : Node2D
         _entrance = AddGate(EntranceGateId, LeftFightEdge - GateWidth, RuinGateState.Unlocked);
         _exit = AddGate(ExitGateId, RightFightEdge, RuinGateState.Locked);
 
-        _timeSlow = new TimeSlowManager { Name = "TimeSlowManager", Config = new TimeSlowConfig() };
+        _windows = CombatConfigLoader.LoadWindows();
+        _timeSlow = new TimeSlowManager { Name = "TimeSlowManager", Config = CombatConfigLoader.LoadTimeSlow() };
         AddChild(_timeSlow);
         _player = new PlayerController
         {
@@ -103,8 +104,11 @@ public partial class TowerThroneRoom : Node2D
     {
         StageRuntimeWiring.BeginCombatTelemetry(this);
         SetGateState(_entrance, EntranceGateId, RuinGateState.Locked);
+        BossMoveSetConfig moves = CombatConfigLoader.LoadTowerMoves();
         _boss = new TowerAdjudicatorBoss
         {
+            MoveSet = moves,
+            MaxHp = moves.BossHp,
             Position = new Vector2(1160f, FloorY - 50f),
             ArenaMinX = LeftFightEdge + BossEdgeInset,
             ArenaMaxX = RightFightEdge - BossEdgeInset,
