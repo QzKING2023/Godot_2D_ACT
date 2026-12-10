@@ -463,7 +463,7 @@ public static class MultiEnemyStageSmoke
             ("res://Scenes/Tutorial/Dodge.tscn", true, "完成 3 次闪避", "res://Scenes/Tutorial/PerfectDefense.tscn"),
             ("res://Scenes/Tutorial/PerfectDefense.tscn", true, "捕捉前摇信号完成完美格挡与完美闪避（金色可格挡，猩红须闪避）", "res://Scenes/Tutorial/DelayedArea.tscn"),
             ("res://Scenes/Tutorial/DelayedArea.tscn", true, "紫光范围不可格挡，在紫环收缩前撤出或闪避 2 次", "res://Scenes/Tutorial/TimeSlow.tscn"),
-            ("res://Scenes/Tutorial/TimeSlow.tscn", false, "按住 Q 使用时缓，直到资源开始消耗", "res://Scenes/Tutorial/Combat.tscn"),
+            ("res://Scenes/Tutorial/TimeSlow.tscn", false, "按住 Q 展开时缓，规避、格挡或观察来袭弹道 0.4 秒", "res://Scenes/Tutorial/Combat.tscn"),
             ("res://Scenes/Tutorial/Combat.tscn", true, "击败场景内的训练敌人", "res://Scenes/FormalRoute.tscn")
         };
 

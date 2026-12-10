@@ -11,7 +11,7 @@ public partial class TowerAdjudicatorVisual : EnemyVisual
     private const float ArmorScale = 1.45f;
     private const float RingReforgeSeconds = 0.86f;
     private const float ReleaseTrailSeconds = 0.13f;
-    private const float DashWarpTrailSeconds = 0.22f;
+    private const float DashWarpTrailSeconds = 0.34f;
 
     private static readonly Vector2[] LegLeftPoints =
     {
@@ -231,8 +231,14 @@ public partial class TowerAdjudicatorVisual : EnemyVisual
             Color lineColor = i % 2 == 0
                 ? RuinGeometryPalette.TowerArmorBronze with { A = 0.85f * alpha }
                 : RuinGeometryPalette.BossEyeIdle with { A = 0.78f * alpha };
-            DrawLine(lineStart, lineEnd, lineColor, Mathf.Lerp(4.2f, 1.2f, t), true);
+            Vector2 kink = lineStart.Lerp(lineEnd, 0.68f) + new Vector2(0f, (i - 1.5f) * 8f);
+            DrawPolyline(new[] { lineStart, kink, lineEnd }, lineColor, Mathf.Lerp(4.2f, 1.2f, t), true);
         }
+
+        Vector2 anchorSize = new Vector2(54f, 92f) * (1f + t * 0.5f);
+        GeometricDraw.SkewedRect(this, new Rect2(to - anchorSize * 0.5f, anchorSize), 10f,
+            ghostShadow, ghostEdge, 3f);
+        GeometricDraw.Diamond(this, to + new Vector2(0f, 48f), 24f, 5f, ghostEdge);
 
         DrawLine(from.Lerp(to, t * 0.35f) + new Vector2(0f, -8f),
             to + new Vector2(0f, -8f),

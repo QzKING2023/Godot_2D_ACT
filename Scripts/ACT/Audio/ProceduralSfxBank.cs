@@ -54,6 +54,7 @@ public static class ProceduralSfxBank
             CombatSfxId.PlayerSlash => (SynthesizeSlash(isSkill: false, id), 0.68f, 0.004f, 0.025f),
             CombatSfxId.PlayerBackhand => (SynthesizeSlash(isSkill: false, id), 0.68f, 0.004f, 0.025f),
             CombatSfxId.PlayerFinisher => (SynthesizeSlash(isSkill: false, id), 0.86f, 0.004f, 0.050f),
+            CombatSfxId.PosturePunish => (SynthesizeSlash(isSkill: true, id), 0.90f, 0.002f, 0.065f),
             CombatSfxId.PlayerSkillDash => (SynthesizeSlash(isSkill: true, id), 0.78f, 0.006f, 0.045f),
             CombatSfxId.PlayerHit => (SynthesizeImpact(heavyWarning: false, id), 0.75f, 0.002f, 0.030f),
             CombatSfxId.PlayerDamaged => (SynthesizeImpact(heavyWarning: true, id), 0.82f, 0.003f, 0.050f),
@@ -84,7 +85,13 @@ public static class ProceduralSfxBank
     private static float[] SynthesizeSlash(bool isSkill, CombatSfxId seedId)
     {
         bool heavy = seedId == CombatSfxId.PlayerFinisher;
-        float pitch = heavy ? 0.64f : seedId == CombatSfxId.PlayerBackhand ? 1.22f : 1f;
+        float pitch = seedId switch
+        {
+            CombatSfxId.PosturePunish => 0.48f,
+            CombatSfxId.PlayerFinisher => 0.64f,
+            CombatSfxId.PlayerBackhand => 1.22f,
+            _ => 1f
+        };
         float duration = isSkill || heavy ? 0.24f : 0.13f;
         int n = SampleCount(duration);
         var buf = new float[n];

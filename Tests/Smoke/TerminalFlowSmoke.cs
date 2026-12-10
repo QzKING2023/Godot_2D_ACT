@@ -147,11 +147,21 @@ public static class TerminalFlowSmoke
         var approachRoster = approach.GetNode<StageEnemyRoster>("EnemyRoster");
         var approachPlayer = GetResources(approach).Player;
         Require(encounter.TotalWaves == 4, "Tower Approach must have four waves");
+        EncounterSpawnTelegraphCue? lastBeacon = null;
+        encounter.SpawnTelegraphStarted += cue => lastBeacon = cue;
         for (int wave = 1; wave <= 4; wave++)
         {
             int expectedWave = wave;
             await WaitUntil(tree, () => encounter.CurrentWaveNumber == expectedWave, $"Tower Approach wave {wave}");
+            Require(encounter.PendingWaveSpawns.Count == 0, "spawn beacons must clear on wave arrival");
             LockGateEncounterSmoke.DefeatAllAliveEnemies(approachRoster, approachPlayer);
+            if (wave < encounter.TotalWaves)
+            {
+                await WaitUntil(tree, () => encounter.IsWaitingForNextWave, "spawn beacon window");
+                Require(lastBeacon is { } beacon && beacon.Spawns.Count > 0 &&
+                    beacon.Spawns == encounter.PendingWaveSpawns, "next wave must publish its immutable spawn cue");
+                await WaitUntil(tree, () => encounter.NextWaveSpawnProgress > 0.1f, "spawn beacon countdown");
+            }
         }
         await WaitUntil(tree, () => encounter.IsEncounterCleared &&
             approach.GetNode<RuinEnvironmentLayer>("RuinEnvironment").GetGateState("Exit") == RuinGateState.Unlocked,

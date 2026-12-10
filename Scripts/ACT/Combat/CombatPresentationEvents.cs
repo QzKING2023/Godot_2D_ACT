@@ -34,6 +34,8 @@ public readonly record struct PlayerHitCue(
     float Damage,
     Vector2 HitPosition);
 
+public readonly record struct PosturePunishCue(Vector2 Position, float Damage);
+
 /// <summary>Read-only presentation cue emitted when the player starts a dodge dash.</summary>
 public readonly record struct PlayerDodgeCue(
     Vector2 Origin,

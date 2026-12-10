@@ -99,6 +99,16 @@ public partial class EnemyController : CharacterBody2D
     public float MaxPosture => HasPosture ? FullPosture : 0f;
     public float Posture { get; private set; }
     public float PostureRatio => HasPosture ? Posture / MaxPosture : 0f;
+    private bool _posturePunishUsed;
+
+    internal bool TryClaimPosturePunish()
+    {
+        if (_posturePunishUsed)
+            return false;
+        _posturePunishUsed = true;
+        return true;
+    }
+
     public bool IsPostureBroken => State == EnemyState.PostureBroken;
     public float IncomingDamageMultiplier => IsPostureBroken ? 2f : 1f;
     public bool ShowsOverheadHealthBar => !IsBoss && !IsDefeated;
@@ -636,6 +646,7 @@ public partial class EnemyController : CharacterBody2D
             _hasCurrentAttack = false;
             _strikeResolved = true;
             Velocity = Velocity with { X = 0f };
+            _posturePunishUsed = false;
             _postureBreakEndsAt = now + PostureBreakDurationMsec;
             SetState(EnemyState.PostureBroken, "posture broken");
             OnPostureBroken();

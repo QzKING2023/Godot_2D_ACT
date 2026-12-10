@@ -59,6 +59,12 @@ public partial class FormalStage : Node2D
             if (isTowerApproach)
                 _environment.AddFacetedStaticBody(this, CenterHighPlatformRect, drawLitTopEdge: true, oneWayCollision: true);
         }
+        else
+        {
+            _environment.AddFacetedStaticBody(this, new Rect2(365f, FloorY - 50f, 210f, 22f), oneWayCollision: true);
+            _environment.AddFacetedStaticBody(this, new Rect2(580f, FloorY - 100f, 220f, 22f), oneWayCollision: true);
+            _environment.AddFacetedStaticBody(this, new Rect2(810f, FloorY - 150f, 220f, 22f), oneWayCollision: true);
+        }
         _environment.AddGate(ExitGateId, new Vector2(ActiveExitGateX, FloorY),
             HasEnemy ? RuinGateState.Locked : RuinGateState.Unlocked);
 
@@ -89,6 +95,7 @@ public partial class FormalStage : Node2D
         {
             _encounter = new LockGateEncounterController { Name = "LockGateEncounter" };
             AddChild(_encounter);
+            AddChild(new SpawnBeaconLayer { Encounter = _encounter });
             _encounter.WaveChanged += OnEncounterWaveChanged;
             if (isTowerApproach)
                 _encounter.InterWaveDelaySeconds = LockGateEncounterController.TowerApproachInterWaveDelaySeconds;

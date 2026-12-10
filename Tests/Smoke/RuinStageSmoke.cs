@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using ACTSpike.ACT.Arena;
 using ACTSpike.ACT.Config;
 using ACTSpike.ACT.Enemy;
@@ -185,7 +186,11 @@ public static class RuinStageSmoke
         bool formalRouteOk = CheckMountedStage(host, "res://Scenes/FormalRoute.tscn", RuinStageTheme.FormalRoute, fail, stage =>
         {
             var env = FindEnvironmentLayer(stage)!;
-            bool collidersOk = HasMatchingSurfacesAndColliders(stage, env, Expected1280RoomRects);
+            Rect2[] expectedRouteRects = [..Expected1280RoomRects,
+                new(365f, 510f, 210f, 22f), new(580f, 460f, 220f, 22f), new(810f, 410f, 220f, 22f)];
+            bool collidersOk = HasMatchingSurfacesAndColliders(stage, env, expectedRouteRects) &&
+                stage.GetChildren().OfType<StaticBody2D>().Count(body =>
+                    body.GetChild<CollisionShape2D>(0).OneWayCollision) == 3;
             bool gateOk = FindExitGateAtX(env, 1050f)?.State == RuinGateState.Unlocked;
             if (!collidersOk || !gateOk)
             {

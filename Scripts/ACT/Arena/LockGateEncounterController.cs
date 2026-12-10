@@ -32,6 +32,8 @@ public readonly record struct EncounterWaveChangedCue(
     bool IsCleared,
     string ObjectiveMessage);
 
+public readonly record struct EncounterSpawnTelegraphCue(IReadOnlyList<EncounterSpawnSpec> Spawns);
+
 /// <summary>
 /// Orchestrates a multi-wave「锁门遭遇战」:
 /// spawns progressive enemy formations across ground and 96px high platforms, registers all enemies
@@ -58,10 +60,19 @@ public partial class LockGateEncounterController : Node
     public int CurrentWaveNumber => _currentWaveIndex >= 0 ? _waves[_currentWaveIndex].WaveNumber : 0;
     public int TotalWaves => _waves.Count;
     public bool IsWaitingForNextWave { get; private set; }
+    private IReadOnlyList<EncounterSpawnSpec> _pendingWaveSpawns = Array.Empty<EncounterSpawnSpec>();
+    public IReadOnlyList<EncounterSpawnSpec> PendingWaveSpawns => IsWaitingForNextWave
+        ? _pendingWaveSpawns : Array.Empty<EncounterSpawnSpec>();
+    public float NextWaveSpawnProgress => IsWaitingForNextWave
+        ? Mathf.Clamp(Mathf.InverseLerp(_waveWarningStartedAt, _nextWaveAtRealSec, Now), 0f, 1f)
+        : 0f;
+    private float _waveWarningStartedAt;
+
     public bool IsEncounterCleared { get; private set; }
     public string CurrentObjectiveMessage { get; private set; } = string.Empty;
 
     public event Action<EncounterWaveChangedCue>? WaveChanged;
+    public event Action<EncounterSpawnTelegraphCue>? SpawnTelegraphStarted;
 
     private static float Now => CombatClock.UnscaledNowSeconds;
     private string EncounterTitle => _preset == EncounterPreset.TowerApproach ? "高塔前哨战" : "锁门遭遇战";
@@ -222,7 +233,10 @@ public partial class LockGateEncounterController : Node
         }
 
         IsWaitingForNextWave = true;
+        _waveWarningStartedAt = now;
         _nextWaveAtRealSec = now + InterWaveDelaySeconds;
+        _pendingWaveSpawns = new List<EncounterSpawnSpec>(_waves[nextIndex].Spawns).AsReadOnly();
+        SpawnTelegraphStarted?.Invoke(new EncounterSpawnTelegraphCue(PendingWaveSpawns));
         string nextLabel = nextIndex == _waves.Count - 1 ? "最终波逼近" : "下一波逼近";
         CurrentObjectiveMessage = $"{EncounterTitle} · 第 {CurrentWaveNumber}/{TotalWaves} 波已清空，{nextLabel}";
         EmitWaveChanged();

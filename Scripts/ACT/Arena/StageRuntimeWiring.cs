@@ -125,13 +125,17 @@ public static class StageRuntimeWiring
             {
                 player.CombatFeedback -= hud.ReportCombat;
                 player.TimeResourceRefund -= timeSlow.AddResource;
+                player.PosturePunished -= OnPosturePunished;
             }
             if (GodotObject.IsInstanceValid(timeSlow))
                 timeSlow.StateChanged -= OnTimeSlowStateChanged;
         }
 
         player.CombatFeedback += hud.ReportCombat;
+        void OnPosturePunished(PosturePunishCue _) => timeSlow.TriggerCinematicSlow(0.28f, 0.10f, 0.18f);
+
         player.TimeResourceRefund += timeSlow.AddResource;
+        player.PosturePunished += OnPosturePunished;
         timeSlow.StateChanged += OnTimeSlowStateChanged;
         hud.TreeExiting += OnHudTreeExiting;
     }

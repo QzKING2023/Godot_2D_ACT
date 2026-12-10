@@ -40,6 +40,7 @@ public partial class PlayerController : CharacterBody2D
     public float Guard { get; private set; }
     public bool IsDown { get; private set; }
     public int Facing { get; private set; } = 1;
+    public float ContinuousBlockSeconds => State == PlayerState.Block ? Now - _blockStateStartedAt : 0f;
     public int ComboStep { get; private set; } = 1;
     internal Func<bool>? TrySpendSkillResource { get; set; }
     public bool IsDodgeReady => Now >= _dodgeCooldownEndsAt;
@@ -53,6 +54,7 @@ public partial class PlayerController : CharacterBody2D
     /// <summary>Read-only presentation cues for visual/audio layers (never mutate combat state).</summary>
     public event Action<PlayerAttackCue>? AttackStarted;
     public event Action<PlayerHitCue>? AttackLanded;
+    public event Action<PosturePunishCue>? PosturePunished;
     public event Action<PlayerDodgeCue>? DodgeStarted;
     public event Action<PlayerDefenseCue>? DefenseResolved;
     public event Action<Vector2>? Landed;
@@ -90,6 +92,7 @@ public partial class PlayerController : CharacterBody2D
     private float _comboExpiresAt = -10f;
     private float _dodgeCooldownEndsAt = -10f;
     private float _dodgeStartedAt = -10f;
+    private float _blockStateStartedAt;
     private float _blockHeldSince = -10f;
     private float _invulnerableUntil = -10f;
     private float _mercyInvulnerableUntil = -10f;
@@ -691,10 +694,13 @@ public partial class PlayerController : CharacterBody2D
 
     private void DispatchHitToEnemy(EnemyController enemy, in EnemyHitContext hit)
     {
+        bool punishCandidate = enemy.IsBoss && enemy.IsPostureBroken && (hit.IsDirectionalSkill || ComboStep == 3);
         EnemyHitOutcome outcome = enemy.TakeHit(hit, out float resolvedDamage);
         if (outcome == EnemyHitOutcome.Damaged)
         {
             AttackLanded?.Invoke(new PlayerHitCue(hit.IsDirectionalSkill, resolvedDamage, enemy.GlobalPosition));
+            if (punishCandidate && resolvedDamage > hit.Damage && enemy.TryClaimPosturePunish())
+                PosturePunished?.Invoke(new PosturePunishCue(enemy.GlobalPosition, resolvedDamage));
             EmitFeedback($"{(hit.IsDirectionalSkill ? "Skill" : "Attack")} hit enemy (-{resolvedDamage:0})");
         }
         else if (outcome == EnemyHitOutcome.Deflected)
@@ -883,6 +889,8 @@ public partial class PlayerController : CharacterBody2D
         if (State == next) return;
         if (State == PlayerState.Hitstun && next != PlayerState.Hitstun)
             _mercyInvulnerableUntil = -10f;
+        if (next == PlayerState.Block)
+            _blockStateStartedAt = Now;
         if (next is PlayerState.Block or PlayerState.Hitstun)
         {
             ComboStep = 1;

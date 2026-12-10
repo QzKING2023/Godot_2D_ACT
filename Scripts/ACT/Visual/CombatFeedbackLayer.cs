@@ -342,6 +342,7 @@ public partial class CombatFeedbackLayer : Node2D
         {
             _player.AttackStarted += OnPlayerAttackStarted;
             _player.AttackLanded += OnPlayerAttackLanded;
+            _player.PosturePunished += OnPosturePunished;
             _player.DodgeStarted += OnPlayerDodgeStarted;
             _player.DefenseResolved += OnPlayerDefenseResolved;
             _player.Landed += OnPlayerLanded;
@@ -379,6 +380,7 @@ public partial class CombatFeedbackLayer : Node2D
             {
                 _player.AttackStarted -= OnPlayerAttackStarted;
                 _player.AttackLanded -= OnPlayerAttackLanded;
+                _player.PosturePunished -= OnPosturePunished;
                 _player.DodgeStarted -= OnPlayerDodgeStarted;
                 _player.DefenseResolved -= OnPlayerDefenseResolved;
                 _player.Landed -= OnPlayerLanded;
@@ -805,6 +807,16 @@ public partial class CombatFeedbackLayer : Node2D
         TriggerShake(cue.IsSkill ? 7f : 5f);
         SpawnRing(cue.HitPosition, 10f, cue.IsSkill ? 78f : 62f, 0.24f, RuinGeometryPalette.PlayerBlade, 3.5f);
         SpawnBurst(cue.HitPosition, 6, Colors.White, 240f, ParticleShape.Spark);
+    }
+
+    private void OnPosturePunished(PosturePunishCue cue)
+    {
+        TriggerPlayerHitstop(0.10f);
+        TriggerShake(16f);
+        SpawnRing(cue.Position, 18f, 146f, 0.34f, RuinGeometryPalette.SlashOuterGold, 6f);
+        SpawnRing(cue.Position, 7f, 98f, 0.24f, RuinGeometryPalette.SlashInnerGold, 3f);
+        SpawnBurst(cue.Position, 26, RuinGeometryPalette.SlashOuterGold, 580f, ParticleShape.Spark);
+        SpawnBurst(cue.Position, 14, RuinGeometryPalette.SlashInnerGold, 430f, ParticleShape.Diamond);
     }
 
     private void OnPlayerDodgeStarted(PlayerDodgeCue cue)

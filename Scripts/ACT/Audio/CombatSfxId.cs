@@ -8,6 +8,7 @@ public enum CombatSfxId
     PlayerSlash,
     PlayerBackhand,
     PlayerFinisher,
+    PosturePunish,
     PlayerSkillDash,
     PlayerHit,
     PlayerDamaged,

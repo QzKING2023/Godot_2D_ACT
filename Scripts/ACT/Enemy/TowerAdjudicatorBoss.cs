@@ -61,6 +61,8 @@ public partial class TowerAdjudicatorBoss : EnemyController
     private ulong _overloadEndsAt;
     private ulong _sniperShotAt;
     private int _phaseTwoAttackIndex;
+    private bool _phaseOneCloseOpenerComplete;
+    private bool _phaseTwoOpenerComplete;
     private bool _useCrimsonCounter;
     private int _shockwaveDirection;
     private float _arenaAnchorX;
@@ -128,6 +130,15 @@ public partial class TowerAdjudicatorBoss : EnemyController
             return;
         }
 
+        bool openerComplete = Phase == 1 ? _phaseOneCloseOpenerComplete : _phaseTwoOpenerComplete;
+        if (CanStartAttack && openerComplete && IsInAttackRange(HeavyStartRange) &&
+            player.ContinuousBlockSeconds > 1.1f)
+        {
+            Velocity = Velocity with { X = 0f };
+            BeginDuelAttack(CrimsonCounter);
+            return;
+        }
+
         if (CanStartAttack && Phase == 2 && Mathf.Abs(GlobalPosition.X - player.GlobalPosition.X) <= VolleyRange)
         {
             int attackIndex = _phaseTwoAttackIndex;
@@ -145,6 +156,7 @@ public partial class TowerAdjudicatorBoss : EnemyController
             }
             if (attackIndex == 3)
             {
+                _phaseTwoOpenerComplete = true;
                 BeginBladeVolley(player.GlobalPosition);
                 return;
             }
@@ -158,6 +170,7 @@ public partial class TowerAdjudicatorBoss : EnemyController
                 case 1 when IsInAttackRange(HeavyStartRange):
                     BeginDuelAttack(ChargedCleave);
                     _closeAttackIndex = 2;
+                    _phaseOneCloseOpenerComplete = true;
                     break;
                 case 2:
                     BeginBladeVolley(player.GlobalPosition);
@@ -404,6 +417,8 @@ public partial class TowerAdjudicatorBoss : EnemyController
         Phase = 1;
         _overloadEndsAt = 0;
         _phaseTwoAttackIndex = 0;
+        _phaseTwoOpenerComplete = false;
+        _phaseOneCloseOpenerComplete = false;
         _useCrimsonCounter = false;
         _arenaAnchorX = GlobalPosition.X;
         _closeAttackIndex = 0;

@@ -13,7 +13,7 @@ namespace ACTSpike.ACT.Audio;
 /// </summary>
 public static partial class ProceduralAudioSmoke
 {
-    private const int ExpectedCueCount = 22;
+    private const int ExpectedCueCount = 23;
     private const int MinSampleCount = 1100;
     private const int MaxSampleCount = ProceduralSfxBank.SampleRate * 2;
     private const short MinPeakAmplitude = 2000;

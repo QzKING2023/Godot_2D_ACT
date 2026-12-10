@@ -262,6 +262,7 @@ public partial class CombatAudioController : Node
 
         _player.AttackStarted += OnAttackStarted;
         _player.AttackLanded += OnAttackLanded;
+        _player.PosturePunished += OnPosturePunished;
         _player.DodgeStarted += OnDodgeStarted;
         _player.DefenseResolved += OnDefenseResolved;
         if (_roster is not null && GodotObject.IsInstanceValid(_roster))
@@ -288,6 +289,7 @@ public partial class CombatAudioController : Node
         {
             _player.AttackStarted -= OnAttackStarted;
             _player.AttackLanded -= OnAttackLanded;
+            _player.PosturePunished -= OnPosturePunished;
             _player.DodgeStarted -= OnDodgeStarted;
             _player.DefenseResolved -= OnDefenseResolved;
         }
@@ -316,6 +318,8 @@ public partial class CombatAudioController : Node
             { ComboStep: 3 } => CombatSfxId.PlayerFinisher,
             _ => CombatSfxId.PlayerSlash
         });
+
+    private void OnPosturePunished(PosturePunishCue _) => Play(CombatSfxId.PosturePunish);
 
     private void OnAttackLanded(PlayerHitCue cue)
         => Play(CombatSfxId.PlayerHit);

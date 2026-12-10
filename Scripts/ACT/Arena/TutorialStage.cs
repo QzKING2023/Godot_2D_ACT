@@ -18,6 +18,7 @@ public partial class TutorialStage : Node2D
     [Export] public string NextScene { get; set; } = "res://Scenes/Tutorial/Attack.tscn";
 
     private const float FloorY = 560f;
+    private static readonly Vector2 PracticeMuzzle = new(1080f, FloorY - 23f);
     private const float SkillWaypointX = 900f;
     private const float SkillWaypointHalfWidth = 36f;
     private const float SkillWaypointHeight = 148f;
@@ -48,7 +49,9 @@ public partial class TutorialStage : Node2D
     private bool _jumpSeen;
     private bool _completed;
     private bool _defeatReported;
-    private bool _wasSlow;
+    private float _nextPracticeShotAt;
+    private float? _slowObservationStartedAt;
+    private EnemyProjectile? _practiceShot;
 
     public override void _Ready()
     {
@@ -68,8 +71,7 @@ public partial class TutorialStage : Node2D
         float playerSpawnX = Kind == TutorialKind.DelayedArea ? 520f : 260f;
         _player = new PlayerController { Name = "Player", Position = new Vector2(playerSpawnX, FloorY - 23f), Windows = new CombatWindowConfig(), TimeSlow = _timeSlow.Config };
         AddChild(_player);
-        if (GetNodeOrNull<RunSession>("/root/RunSession") is { HasPlayerState: true } session)
-            _player.RestoreHp(session.PlayerHp);
+
         _lastState = _player.State;
         _lastPlayerPosition = _player.GlobalPosition;
         if (Kind == TutorialKind.Skill)
@@ -102,6 +104,9 @@ public partial class TutorialStage : Node2D
                 _enemy.TelegraphStarted += OnTelegraphStarted;
             }
         }
+
+        if (Kind == TutorialKind.TimeSlow)
+            AddChild(new PracticeLauncherVisual { Position = PracticeMuzzle });
 
         _roster = StageRuntimeWiring.AttachEnemyRoster(this, _timeSlow, _enemy);
 
@@ -139,9 +144,8 @@ public partial class TutorialStage : Node2D
         {
             _jumpSeen = true;
         }
-        if (Kind == TutorialKind.TimeSlow && _timeSlow.Active && !_wasSlow)
-            _timeSlowUsed = true;
-        _wasSlow = _timeSlow.Active;
+        if (Kind == TutorialKind.TimeSlow)
+            UpdateTimeSlowExercise();
         if ((Kind == TutorialKind.Defense || Kind == TutorialKind.PerfectDefense) && _player.State == PlayerState.Block && _lastState != PlayerState.Block)
             _blockCount++;
         if ((Kind == TutorialKind.Dodge || Kind == TutorialKind.PerfectDefense) && _player.State == PlayerState.Dodge && _lastState != PlayerState.Dodge)
@@ -178,6 +182,28 @@ public partial class TutorialStage : Node2D
         _player.AttackStarted -= OnAttackStarted;
         _player.AttackLanded -= OnAttackLanded;
         _player.DefenseResolved -= OnDefenseResolved;
+    }
+
+    private void UpdateTimeSlowExercise()
+    {
+        float worldNow = CombatClock.WorldNowSeconds;
+        if (worldNow >= _nextPracticeShotAt)
+        {
+            _nextPracticeShotAt = worldNow + 1.35f;
+            _practiceShot = new EnemyProjectile { Name = "TimeSlowPracticeShot" };
+            AddChild(_practiceShot);
+            _practiceShot.Initialize(PracticeMuzzle, Vector2.Left, 750f, 4f);
+        }
+
+        if (!_timeSlow.Active || !IsInstanceValid(_practiceShot) || _practiceShot!.IsConsumed)
+        {
+            _slowObservationStartedAt = null;
+            return;
+        }
+
+        float now = CombatClock.UnscaledNowSeconds;
+        _slowObservationStartedAt ??= now;
+        _timeSlowUsed |= now - _slowObservationStartedAt.Value >= 0.4f;
     }
 
     internal void TrackSkillWaypoint(Vector2 current, PlayerState state)
@@ -251,6 +277,9 @@ public partial class TutorialStage : Node2D
 
     private void OnDefenseResolved(PlayerDefenseCue cue)
     {
+        if (Kind == TutorialKind.TimeSlow && _timeSlow.Active && cue.DeliveryKind == AttackDeliveryKind.Projectile &&
+            cue.Result is DefenseResult.Blocked or DefenseResult.PerfectBlocked or DefenseResult.Dodged or DefenseResult.PerfectDodged)
+            _timeSlowUsed = true;
         if (_trackingAreaStrike && cue.AttackKind == BossAttackKind.DelayedArea && cue.Result == DefenseResult.Hit)
             _areaStrikeHit = true;
         if ((Kind == TutorialKind.Defense || Kind == TutorialKind.PerfectDefense) &&
@@ -288,8 +317,8 @@ public partial class TutorialStage : Node2D
         TutorialKind.Dodge => "完成 3 次闪避",
         TutorialKind.PerfectDefense => "捕捉前摇信号完成完美格挡与完美闪避（金色可格挡，猩红须闪避）",
         TutorialKind.TimeSlow => ActInput.ActiveDevice == InputDeviceKind.Gamepad
-            ? "按住 LB 使用时缓，直到资源开始消耗"
-            : "按住 Q 使用时缓，直到资源开始消耗",
+            ? "按住 LB 展开时缓，规避、格挡或观察来袭弹道 0.4 秒"
+            : "按住 Q 展开时缓，规避、格挡或观察来袭弹道 0.4 秒",
         TutorialKind.DelayedArea => "紫光范围不可格挡，在紫环收缩前撤出或闪避 2 次",
         _ => "击败场景内的训练敌人"
     };
@@ -350,7 +379,7 @@ public partial class TutorialStage : Node2D
     {
         _completed = true;
         if (GetNodeOrNull<RunSession>("/root/RunSession") is { } session)
-            session.SavePlayerHp(_player.Hp);
+            session.Clear();
         _hud.IsObjectiveCleared = true;
         _hud.ArenaMessage = "目标完成，正在进入下一场景";
         StageRuntimeWiring.ScheduleSceneChange(this, NextScene);
